@@ -4,15 +4,10 @@
     <aside class="board-sidebar" aria-label="Навигация">
         <div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div>
 
-        <label class="search-box">
-            <Glyph Name="search" />
-            <input type="search" aria-label="Поиск задач" placeholder="Поиск задач" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
-        </label>
-
-        <nav class="menu" aria-label="Обзоры">
+        <nav class="menu overview-menu" aria-label="Обзоры">
             @foreach (var section in Overviews)
             {
-                <button class="menu-item" aria-current="@(overview == section.View && !settingsOpen && !IsSearching ? "page" : null)"
+                <button class="menu-item overview-tile overview-@section.View.ToString().ToLowerInvariant()" aria-current="@(overview == section.View && !settingsOpen && !IsSearching ? "page" : null)"
                         @onclick="() => SelectOverview(section.View)">
                     <Glyph Name="@(section.Icon)" /><span>@(section.Label)</span>
                     <span class="menu-count">@workspace.Tasks.Count(item => calendar.Includes(section.View, item.Value))</span>
@@ -40,7 +35,17 @@
         </button>
     </aside>
 
-    <main class="board-main">
+    <main class="board-main" style="--view-color: @(SelectedList?.Value.Color ?? (overview switch { TaskOverview.Today => "#0a84ff", TaskOverview.Scheduled => "#ff453a", TaskOverview.Completed => "#82919a", _ => "var(--text)" }))">
+        <div class="top-bar">
+            @if (!settingsOpen && workspace.Lists.Length > 0 && overview != TaskOverview.Completed)
+            {
+                <button type="button" class="icon-button add-task" aria-label="Новая задача" title="Новая задача" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /></button>
+            }
+            <label class="search-box">
+                <Glyph Name="search" />
+                <input type="search" aria-label="Поиск задач" placeholder="Поиск" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
+            </label>
+        </div>
         @if (error is not null)
         {
             <p class="message error" role="alert">@error</p>
@@ -93,10 +98,6 @@
             else if (workspace.Lists.Length > 0)
             {
                 <div class="view-tools">
-                    @if (!IsSearching && overview != TaskOverview.Completed)
-                    {
-                        <button type="button" class="primary" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /> Новая задача</button>
-                    }
                     <label class="sort-control">Порядок
                         <select @bind="sort">
                             <option value="position">По позиции</option>
