@@ -1,0 +1,435 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using ToDoWizard.Application;
+using ToDoWizard.Domain;
+
+namespace ToDoWizard.UI;
+
+public sealed partial class TaskBoard
+{
+    private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
+    private static readonly (TaskOverview View, string Label, string Icon)[] Overviews =
+    [
+        (TaskOverview.Today, "Сегодня", "today"),
+        (TaskOverview.Scheduled, "В планах", "calendar"),
+        (TaskOverview.All, "Все задачи", "list"),
+        (TaskOverview.Completed, "Завершено", "check"),
+    ];
+
+    private readonly CancellationTokenSource stopped = new();
+    private TaskWorkspace workspace = new([], [], "system");
+    private TaskCalendar calendar = null!;
+    private TimeZoneInfo zone = TimeZoneInfo.Utc;
+    private TaskOverview? overview = TaskOverview.Today;
+    private Guid? listId;
+    private string search = "";
+    private string sort = "position";
+    private bool settingsOpen;
+    private bool loading = true;
+    private bool writing;
+    private bool storageAvailable;
+    private bool persistenceRequested;
+    private int refreshSequence;
+    private string? error;
+    private string? persistenceMessage;
+    private ListDraft? listDraft;
+    private TaskDraft? taskDraft;
+    private (string Message, Func<Task> Restore)? undo;
+    private ElementReference taskTitleInput;
+    private ElementReference listNameInput;
+    private ElementReference viewHeading;
+    private string? focusTarget;
+
+    [Inject] public ITaskStore Store { get; set; } = null!;
+    [Inject] public TimeProvider Clock { get; set; } = null!;
+    [Inject] public NavigationManager Navigation { get; set; } = null!;
+
+    private bool CannotWrite => writing || !storageAvailable || Store.RequiresReload;
+    private bool IsSearching => !string.IsNullOrWhiteSpace(search);
+    private IEnumerable<Versioned<TaskList>> Lists => workspace.Lists.OrderBy(list => list.Value.Position).ThenBy(list => list.Value.Id);
+    private Versioned<TaskList>? SelectedList => workspace.Lists.FirstOrDefault(list => list.Value.Id == listId);
+    private string Title => IsSearching ? "Результаты поиска" : SelectedList?.Value.Name
+        ?? Overviews.First(page => page.View == (overview ?? TaskOverview.Today)).Label;
+
+    protected override async Task OnInitializedAsync()
+    {
+        UpdateCalendar();
+        Store.Changed += OnStoreChanged;
+        _ = UpdateCalendarPeriodically();
+        await Refresh();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = focusTarget;
+        focusTarget = null;
+        switch (target)
+        {
+            case "list": await listNameInput.FocusAsync(); break;
+            case "task": await taskTitleInput.FocusAsync(); break;
+            case "heading": await viewHeading.FocusAsync(); break;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Store.Changed -= OnStoreChanged;
+        stopped.Cancel();
+        stopped.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private void UpdateCalendar()
+    {
+        zone = Clock.LocalTimeZone;
+        calendar = new TaskCalendar(Clock, zone);
+    }
+
+    private async Task UpdateCalendarPeriodically()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stopped.Token))
+            {
+                await InvokeAsync(() =>
+                {
+                    TimeZoneInfo.ClearCachedData();
+                    UpdateCalendar();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The board has been disposed.
+        }
+    }
+
+    private void OnStoreChanged() => _ = InvokeAsync(async () =>
+    {
+        TimeZoneInfo.ClearCachedData();
+        await Refresh();
+        StateHasChanged();
+    });
+
+    private async Task Refresh()
+    {
+        var request = ++refreshSequence;
+        UpdateCalendar();
+        try
+        {
+            var snapshot = await Store.LoadAsync();
+            if (request != refreshSequence)
+            {
+                return;
+            }
+
+            workspace = snapshot;
+            storageAvailable = true;
+            if (listId.HasValue && SelectedList is null)
+            {
+                listId = null;
+                overview = TaskOverview.All;
+            }
+        }
+        catch (TaskStoreException exception)
+        {
+            if (request == refreshSequence)
+            {
+                storageAvailable = false;
+                error = ErrorMessage(exception.Error);
+            }
+        }
+        finally
+        {
+            if (request == refreshSequence)
+            {
+                loading = false;
+            }
+        }
+    }
+
+    private Task RetryReading()
+    {
+        error = null;
+        return Refresh();
+    }
+
+    private void ReloadPage() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+
+    private async Task Write(Func<Task> action)
+    {
+        if (CannotWrite)
+        {
+            return;
+        }
+
+        writing = true;
+        error = null;
+        try
+        {
+            await action();
+            await Refresh();
+        }
+        catch (TaskStoreException exception)
+        {
+            error = ErrorMessage(exception.Error);
+            if (exception.Error == StoreError.Conflict)
+            {
+                await Refresh();
+            }
+        }
+        catch (ArgumentException)
+        {
+            error = "Проверьте название и срок. Если местное время пропущено или повторяется, выберите другое.";
+        }
+        finally
+        {
+            writing = false;
+        }
+    }
+
+    private static string ErrorMessage(StoreError reason) => reason switch
+    {
+        StoreError.QuotaExceeded => "Недостаточно места. Изменение не сохранено.",
+        StoreError.Conflict => "Эту запись изменили в другой вкладке. Скопируйте нужный текст, закройте редактор и откройте запись заново.",
+        StoreError.ListMissing => "Выбранный список больше недоступен. Выберите другой список.",
+        StoreError.ListNotEmpty => "Перенесите или удалите задачи, чтобы удалить список.",
+        StoreError.UpgradeRequired => "Хранилище использует другую версию схемы. Закройте старые вкладки и перезагрузите приложение.",
+        _ => "Не удалось обратиться к локальному хранилищу.",
+    };
+
+    private void SelectOverview(TaskOverview value)
+    {
+        ResetNavigation();
+        listId = null;
+        overview = value;
+    }
+
+    private void SelectList(Guid id)
+    {
+        ResetNavigation();
+        listId = id;
+        overview = null;
+    }
+
+    private void ResetNavigation()
+    {
+        search = "";
+        settingsOpen = false;
+        ClearEditors();
+        error = storageAvailable ? null : error;
+    }
+
+    private void SearchChanged()
+    {
+        settingsOpen = false;
+        ClearEditors();
+    }
+
+    private void ShowSettings()
+    {
+        ResetNavigation();
+        settingsOpen = true;
+    }
+
+    private IEnumerable<Versioned<TaskItem>> VisibleTasks()
+    {
+        var term = search.Trim();
+        var matching = workspace.Tasks.Where(entry => IsSearching
+            ? entry.Value.Title.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+              entry.Value.Note.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+            : listId is { } list ? entry.Value.ListId == list && !entry.Value.IsCompleted
+            : calendar.Includes(overview ?? TaskOverview.Today, entry.Value));
+
+        var ordered = sort switch
+        {
+            "due" => matching.OrderBy(entry => entry.Value.Due is { } due ? calendar.DueDate(due) : DateOnly.MaxValue)
+                .ThenBy(entry => entry.Value.Due?.Instant),
+            "title" => matching.OrderBy(entry => entry.Value.Title, StringComparer.Create(Russian, ignoreCase: true)),
+            "important" => matching.OrderByDescending(entry => entry.Value.IsImportant),
+            _ when overview == TaskOverview.Completed => matching.OrderByDescending(entry => entry.Value.CompletedAt),
+            _ => matching.OrderBy(entry => entry.Value.Position),
+        };
+        return ordered.ThenBy(entry => entry.Value.Position).ThenBy(entry => entry.Value.Id);
+    }
+
+    private void BeginList(Versioned<TaskList>? original)
+    {
+        if (CannotWrite)
+        {
+            return;
+        }
+
+        settingsOpen = false;
+        taskDraft = null;
+        error = null;
+        listDraft = new ListDraft(original);
+        focusTarget = "list";
+    }
+
+    private void BeginTask(Versioned<TaskItem>? original)
+    {
+        if (CannotWrite)
+        {
+            return;
+        }
+
+        listDraft = null;
+        error = null;
+        var targetList = original?.Value.ListId ?? listId ?? Lists.First().Value.Id;
+        var due = original?.Value.Due;
+        var date = due is { } saved ? calendar.DueDate(saved) : (DateOnly?)null;
+        var time = due?.Instant is { } instant ? TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime) : (TimeOnly?)null;
+        if (original is null && overview is TaskOverview.Today or TaskOverview.Scheduled)
+        {
+            date = calendar.Today;
+        }
+        taskDraft = new TaskDraft(original, targetList, date, time);
+        focusTarget = "task";
+    }
+
+    private void ClearEditors()
+    {
+        listDraft = null;
+        taskDraft = null;
+    }
+
+    private void CloseEditors()
+    {
+        ClearEditors();
+        focusTarget = "heading";
+    }
+
+    private Task SaveList() => Write(async () =>
+    {
+        var form = listDraft!;
+        var list = form.Original?.Value.Edit(form.Name, form.Color, form.Icon)
+            ?? TaskList.Create(form.Name, form.Color, form.Icon, workspace.Lists.Select(x => x.Value.Position).DefaultIfEmpty(-1).Max() + 1);
+        await Store.SaveListAsync(list, form.Original?.Revision);
+        SelectList(list.Id);
+        focusTarget = "heading";
+        await RequestPersistenceOnce();
+    });
+
+    private Task SaveTask() => Write(async () =>
+    {
+        var form = taskDraft!;
+        if (form.Time.HasValue && !form.Date.HasValue)
+        {
+            error = "Укажите дату для выбранного времени.";
+            return;
+        }
+
+        var due = form.GetDue(zone);
+        var previous = form.Original?.Value;
+        var position = previous?.ListId == form.ListId ? previous.Position
+            : workspace.Tasks.Where(item => item.Value.ListId == form.ListId).Select(item => item.Value.Position).DefaultIfEmpty(-1).Max() + 1;
+        var task = previous?.Edit(form.Title, form.Note, due, form.Important).MoveTo(form.ListId, position)
+            ?? TaskItem.Create(form.ListId, form.Title, position, form.Note, due, form.Important);
+
+        await Store.SaveTaskAsync(task, form.Original?.Revision);
+        CloseEditors();
+        await RequestPersistenceOnce();
+    });
+
+    private Task ToggleCompleted(Versioned<TaskItem> entry) => Write(async () =>
+    {
+        var updated = entry.Value.IsCompleted ? entry.Value.Reopen() : entry.Value.Complete(Clock);
+        await Store.SaveTaskAsync(updated, entry.Revision);
+        if (taskDraft?.Original?.Value.Id == updated.Id)
+        {
+            CloseEditors();
+        }
+    });
+
+    private Task DeleteTask(Versioned<TaskItem> entry) => Write(async () =>
+    {
+        await Store.DeleteTaskAsync(entry.Value.Id, entry.Revision);
+        undo = ("Задача удалена.", () => Store.SaveTaskAsync(entry.Value));
+        CloseEditors();
+    });
+
+    private Task DeleteList(Versioned<TaskList> entry) => Write(async () =>
+    {
+        await Store.DeleteListAsync(entry.Value.Id, entry.Revision);
+        undo = ("Список удалён.", () => Store.SaveListAsync(entry.Value));
+        SelectOverview(TaskOverview.All);
+        focusTarget = "heading";
+    });
+
+    private Task UndoDelete() => Write(async () =>
+    {
+        if (undo is { } deletion)
+        {
+            await deletion.Restore();
+            undo = null;
+            focusTarget = "heading";
+        }
+    });
+
+    private Task ChangeTheme(ChangeEventArgs change) => Write(() => Store.SaveThemeAsync((string)change.Value!));
+
+    private async Task RequestPersistenceOnce()
+    {
+        if (!persistenceRequested)
+        {
+            await RequestPersistence();
+        }
+    }
+
+    private async Task RequestPersistence()
+    {
+        persistenceRequested = true;
+        try
+        {
+            persistenceMessage = await Store.RequestPersistenceAsync() switch
+            {
+                true => "Браузер предоставил постоянное хранение.",
+                false => "Браузер оставил стандартный режим хранения.",
+                null => "Браузер не предоставляет статус постоянного хранения.",
+            };
+        }
+        catch (TaskStoreException)
+        {
+            persistenceMessage = "Не удалось проверить доступность постоянного хранения.";
+        }
+    }
+
+    private string ListName(Guid id) => workspace.Lists.FirstOrDefault(item => item.Value.Id == id)?.Value.Name ?? "";
+    private string FormatDue(TaskDue due) => due.Date?.ToString("d MMM yyyy", Russian) ?? FormatInstant(due.Instant!.Value);
+    private string FormatInstant(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, zone).ToString("d MMM yyyy, HH:mm", Russian);
+
+    private sealed class ListDraft(Versioned<TaskList>? original)
+    {
+        public Versioned<TaskList>? Original { get; } = original;
+        public string Name { get; set; } = original?.Value.Name ?? "";
+        public string Color { get; set; } = original?.Value.Color ?? "#237C70";
+        public string Icon { get; set; } = original?.Value.Icon ?? "list";
+    }
+
+    private sealed class TaskDraft(Versioned<TaskItem>? original, Guid listId, DateOnly? date, TimeOnly? time)
+    {
+        private readonly (DateOnly? Date, TimeOnly? Time) initialDue = (date, time);
+
+        public Versioned<TaskItem>? Original { get; } = original;
+        public Guid ListId { get; set; } = listId;
+        public string Title { get; set; } = original?.Value.Title ?? "";
+        public string Note { get; set; } = original?.Value.Note ?? "";
+        public bool Important { get; set; } = original?.Value.IsImportant ?? false;
+        public DateOnly? Date { get; set; } = date;
+        public TimeOnly? Time { get; set; } = time;
+
+        public TaskDue? GetDue(TimeZoneInfo zone)
+        {
+            if (Original is not null && initialDue == (Date, Time))
+            {
+                return Original.Value.Due;
+            }
+
+            return Date is { } day ? Time is { } at ? TaskDue.AtLocal(day, at, zone) : TaskDue.On(day) : null;
+        }
+    }
+}

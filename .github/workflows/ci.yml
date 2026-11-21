@@ -24,5 +24,10 @@ jobs:
         run: dotnet build ToDoWizard.slnx --configuration Release --no-restore
       - name: Unit tests
         run: dotnet test ToDoWizard.slnx --configuration Release --no-build
-      - name: Web smoke test
-        run: python3 -m unittest discover -s tests/ToDoWizard.Web.Smoke -p 'test_*.py'
+      - name: Install browser tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/todowizard-web-tests"
+          "$RUNNER_TEMP/todowizard-web-tests/bin/python" -m pip install -r tests/ToDoWizard.Web.E2E/requirements.txt
+          "$RUNNER_TEMP/todowizard-web-tests/bin/python" -m playwright install --with-deps --only-shell chromium
+      - name: Web tests
+        run: '"$RUNNER_TEMP/todowizard-web-tests/bin/python" -m unittest discover -s tests/ToDoWizard.Web.E2E -p "test_*.py"'

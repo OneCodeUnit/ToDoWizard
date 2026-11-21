@@ -1,0 +1,199 @@
+@implements IAsyncDisposable
+
+<div class="board" data-theme="@workspace.Theme">
+    <aside class="board-sidebar" aria-label="Навигация">
+        <div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div>
+
+        <nav class="menu" aria-label="Обзоры">
+            @foreach (var section in Overviews)
+            {
+                <button class="menu-item" aria-current="@(overview == section.View && !settingsOpen && !IsSearching ? "page" : null)"
+                        @onclick="() => SelectOverview(section.View)">
+                    <Glyph Name="@(section.Icon)" /><span>@(section.Label)</span>
+                    <span class="menu-count">@workspace.Tasks.Count(item => calendar.Includes(section.View, item.Value))</span>
+                </button>
+            }
+        </nav>
+
+        <div class="sidebar-heading">
+            <h2>Мои списки</h2>
+            <button class="icon-button" type="button" aria-label="Новый список" title="Новый список" disabled="@CannotWrite" @onclick="() => BeginList(null)"><Glyph Name="plus" /></button>
+        </div>
+        <nav class="menu list-menu" aria-label="Мои списки">
+            @foreach (var list in Lists)
+            {
+                <button class="menu-item" aria-current="@(listId == list.Value.Id && !settingsOpen && !IsSearching ? "page" : null)"
+                        @onclick="() => SelectList(list.Value.Id)">
+                    <span class="list-icon" style="--list-color: @list.Value.Color"><Glyph Name="@list.Value.Icon" /></span>
+                    <span>@list.Value.Name</span>
+                    <span class="menu-count">@workspace.Tasks.Count(item => item.Value.ListId == list.Value.Id && !item.Value.IsCompleted)</span>
+                </button>
+            }
+        </nav>
+        <button class="menu-item settings-button" aria-current="@(settingsOpen ? "page" : null)" @onclick="ShowSettings">
+            <Glyph Name="settings" /><span>Настройки</span>
+        </button>
+    </aside>
+
+    <main class="board-main">
+        <div class="topbar">
+            <label class="search-box">
+                <Glyph Name="search" />
+                <input type="search" aria-label="Поиск задач" placeholder="Поиск задач" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
+            </label>
+        </div>
+
+        @if (error is not null)
+        {
+            <p class="message error" role="alert">@error</p>
+            @if (Store.RequiresReload)
+            {
+                <button class="secondary" @onclick="ReloadPage">Перезагрузить приложение</button>
+            }
+            else if (!storageAvailable)
+            {
+                <button class="secondary" @onclick="RetryReading">Повторить загрузку</button>
+            }
+        }
+        @if (settingsOpen)
+        {
+            <header class="view-heading"><h1 tabindex="-1" @ref="viewHeading">Настройки</h1></header>
+            <section class="settings-panel" aria-label="Настройки приложения">
+                <label for="board-theme">Тема оформления</label>
+                <select id="board-theme" value="@workspace.Theme" @onchange="ChangeTheme" disabled="@CannotWrite">
+                    <option value="system">Как в системе</option>
+                    <option value="light">Светлая</option>
+                    <option value="dark">Тёмная</option>
+                </select>
+                <button class="secondary" type="button" @onclick="RequestPersistence" disabled="@CannotWrite">Запросить постоянное хранение</button>
+                @if (persistenceMessage is not null)
+                {
+                    <p class="muted" role="status">@persistenceMessage</p>
+                }
+            </section>
+        }
+        else
+        {
+            <header class="view-heading">
+                <h1 tabindex="-1" @ref="viewHeading">@Title</h1>
+                @if (!IsSearching && SelectedList is { } selected)
+                {
+                    <button class="icon-button" aria-label="Изменить список" title="Изменить список" @onclick="() => BeginList(selected)"><Glyph Name="more" /></button>
+                }
+            </header>
+
+            @if (loading)
+            {
+                <p class="message" role="status">Загрузка задач…</p>
+            }
+            else if (workspace.Lists.Length == 0 && listDraft is null)
+            {
+                <section class="empty"><h2>Создайте первый список</h2><p>В нём будут храниться ваши задачи.</p>
+                    <button class="primary" @onclick="() => BeginList(null)" disabled="@CannotWrite">Создать список</button>
+                </section>
+            }
+            else if (workspace.Lists.Length > 0)
+            {
+                <div class="view-tools">
+                    @if (!IsSearching && overview != TaskOverview.Completed)
+                    {
+                        <button type="button" class="primary" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /> Новая задача</button>
+                    }
+                    <label class="sort-control">Порядок
+                        <select @bind="sort">
+                            <option value="position">По позиции</option>
+                            <option value="due">По сроку</option>
+                            <option value="title">По названию</option>
+                            <option value="important">Сначала важные</option>
+                        </select>
+                    </label>
+                </div>
+            }
+        }
+
+        @if (listDraft is { } listForm)
+        {
+            <form class="editor" aria-label="Редактор списка" @onsubmit="SaveList" @onsubmit:preventDefault>
+                <label>Название списка <input @ref="listNameInput" @bind="listForm.Name" required maxlength="@TaskList.MaxNameLength" /></label>
+                <div class="field-row">
+                    <label>Цвет <input type="color" @bind="listForm.Color" /></label>
+                    <label>Значок <select @bind="listForm.Icon"><option value="list">Список</option><option value="home">Дом</option><option value="work">Работа</option><option value="star">Звезда</option></select></label>
+                </div>
+                <div class="editor-actions">
+                    <button class="primary" type="submit" disabled="@CannotWrite">Сохранить список</button>
+                    <button class="secondary" type="button" @onclick="CloseEditors">Отмена</button>
+                    @if (listForm.Original is { } original)
+                    {
+                        <button class="danger" type="button" disabled="@CannotWrite" @onclick="() => DeleteList(original)">Удалить список</button>
+                    }
+                </div>
+            </form>
+        }
+
+        @if (taskDraft is { } taskForm)
+        {
+            <form class="editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault>
+                <label>Название задачи <input @ref="taskTitleInput" @bind="taskForm.Title" required maxlength="@TaskItem.MaxTitleLength" /></label>
+                <label>Заметка <textarea @bind="taskForm.Note" maxlength="@TaskItem.MaxNoteLength" rows="3"></textarea></label>
+                <div class="field-row">
+                    <label>Список <select aria-label="Список" @bind="taskForm.ListId">
+                        @foreach (var list in Lists)
+                        {
+                            <option value="@list.Value.Id">@list.Value.Name</option>
+                        }
+                    </select></label>
+                    <label>Дата <input type="date" @bind="taskForm.Date" /></label>
+                    <label>Время <input type="time" @bind="taskForm.Time" /></label>
+                </div>
+                <label class="checkbox-field"><input type="checkbox" @bind="taskForm.Important" /> Важная задача</label>
+                <div class="editor-actions">
+                    <button class="primary" type="submit" disabled="@CannotWrite">Сохранить задачу</button>
+                    <button class="secondary" type="button" @onclick="CloseEditors">Отмена</button>
+                    @if (taskForm.Original is { } original)
+                    {
+                        <button class="danger" type="button" disabled="@CannotWrite" @onclick="() => DeleteTask(original)">Удалить задачу</button>
+                    }
+                </div>
+            </form>
+        }
+
+        @if (undo is { } deletion)
+        {
+            <div class="message undo"><span role="status">@deletion.Message</span><button class="secondary" @onclick="UndoDelete" disabled="@CannotWrite">Отменить удаление</button></div>
+        }
+
+        @if (!settingsOpen && !loading && workspace.Lists.Length > 0)
+        {
+            var tasks = VisibleTasks().ToArray();
+            @if (tasks.Length == 0)
+            {
+                <p class="message muted">@(IsSearching ? "Ничего не найдено." : "Здесь пока нет задач.")</p>
+            }
+            else
+            {
+                <ul class="task-list">
+                    @foreach (var entry in tasks)
+                    {
+                        var task = entry.Value;
+                        <li class="task-row @(task.IsCompleted ? "done" : "")" @key="task.Id">
+                            <button class="complete" type="button" aria-label="@(task.IsCompleted ? $"Вернуть задачу «{task.Title}»" : $"Завершить задачу «{task.Title}»")" disabled="@CannotWrite"
+                                    @onclick="() => ToggleCompleted(entry)">
+                                @if (task.IsCompleted) { <Glyph Name="check" /> }
+                            </button>
+                            <button class="task-details" type="button" @onclick="() => BeginTask(entry)">
+                                <span class="task-title">@task.Title</span>
+                                @if (task.Note.Length > 0) { <span class="task-note">@task.Note</span> }
+                                <span class="task-meta">
+                                    @if (listId is null || IsSearching) { <span>@ListName(task.ListId)</span> }
+                                    @if (task.Due is { } due) { <span class="@(calendar.IsOverdue(task) ? "overdue" : null)">@FormatDue(due)</span> }
+                                    @if (task.CompletedAt is { } completed) { <span>Завершено @FormatInstant(completed)</span> }
+                                </span>
+                            </button>
+                            @if (task.IsImportant) { <span class="importance" title="Важная задача"><Glyph Name="star" /><span class="sr-only">Важная задача</span></span> }
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </main>
+</div>

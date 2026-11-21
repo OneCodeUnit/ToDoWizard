@@ -10,19 +10,8 @@ body {
   margin: 0;
 }
 
-.welcome,
 .loading {
   max-inline-size: 48rem;
   margin-inline: auto;
   padding: clamp(1.5rem, 8vw, 5rem) clamp(1rem, 5vw, 3rem);
-}
-
-h1 {
-  margin: 0;
-  font-size: clamp(2rem, 8vw, 3.5rem);
-  line-height: 1.15;
-}
-
-.welcome p {
-  margin: 0.75rem 0 0;
 }

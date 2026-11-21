@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LOOPBACK = build_opener(ProxyHandler({}))
 
 
-class WebSmokeTests(unittest.TestCase):
+class WebServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         log_dir = tempfile.TemporaryDirectory()
@@ -56,6 +56,8 @@ class WebSmokeTests(unittest.TestCase):
             os.killpg(server.pid, signal.SIGKILL)
             server.wait()
 
+
+class WebSmokeTests(WebServerTest):
     def test_index_and_webassembly_boot_assets_are_served(self):
         with LOOPBACK.open(f"{self.base_url}/", timeout=10) as response:
             self.assertEqual(response.headers.get_content_type(), "text/html")

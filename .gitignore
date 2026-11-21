@@ -3,6 +3,7 @@
 [Oo]bj/
 TestResults/
 __pycache__/
+.venv/
 
 # Machine-specific files
 .DS_Store
