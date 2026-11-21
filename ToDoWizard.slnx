@@ -1,3 +1,5 @@
 <Solution>
+  <Project Path="src/ToDoWizard.Domain/ToDoWizard.Domain.csproj" />
   <Project Path="src/ToDoWizard.Web/ToDoWizard.Web.csproj" />
+  <Project Path="tests/ToDoWizard.Domain.Tests/ToDoWizard.Domain.Tests.csproj" />
 </Solution>

@@ -21,6 +21,7 @@ GitHub Actions выполняет те же команды после восст
 
 ```sh
 dotnet build ToDoWizard.slnx --configuration Release --no-restore
+dotnet test ToDoWizard.slnx --configuration Release --no-build
 python3 -m unittest discover -s tests/ToDoWizard.Web.Smoke -p 'test_*.py'
 ```
 
