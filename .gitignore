@@ -1,0 +1,23 @@
+# Build and test output
+[Bb]in/
+[Oo]bj/
+TestResults/
+__pycache__/
+
+# Machine-specific files
+.DS_Store
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+secrets.json
+*.pfx
+*.p12
+*.key
