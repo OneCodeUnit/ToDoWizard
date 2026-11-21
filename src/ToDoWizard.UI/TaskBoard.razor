@@ -4,6 +4,11 @@
     <aside class="board-sidebar" aria-label="Навигация">
         <div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div>
 
+        <label class="search-box">
+            <Glyph Name="search" />
+            <input type="search" aria-label="Поиск задач" placeholder="Поиск" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
+        </label>
+
         <nav class="menu overview-menu" aria-label="Обзоры">
             @foreach (var section in Overviews)
             {
@@ -41,10 +46,6 @@
             {
                 <button type="button" class="icon-button add-task" aria-label="Новая задача" title="Новая задача" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /></button>
             }
-            <label class="search-box">
-                <Glyph Name="search" />
-                <input type="search" aria-label="Поиск задач" placeholder="Поиск" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
-            </label>
         </div>
         @if (error is not null)
         {
