@@ -17,8 +17,9 @@ jobs:
       - uses: actions/setup-dotnet@v6.1.0
         with:
           global-json-file: global.json
+          dotnet-quality: ga
       - name: Restore
-        run: dotnet restore ToDoWizard.slnx --locked-mode
+        run: dotnet restore ToDoWizard.slnx --force-evaluate
       - name: Build
         run: dotnet build ToDoWizard.slnx --configuration Release --no-restore
       - name: Test

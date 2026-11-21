@@ -4,12 +4,14 @@
 
 ## Локальный запуск
 
-Установите [SDK .NET 10.0.404](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Версия SDK задана в `global.json`. Для первой загрузки пакетов нужен доступ к NuGet.org.
+Установите [актуальный стабильный SDK .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). `global.json` допускает стабильные SDK ветки 10.0 начиная с 10.0.404 и выбирает самый новый из установленных. Для восстановления пакетов нужен доступ к NuGet.org.
 
 ```sh
-dotnet restore ToDoWizard.slnx --locked-mode
+dotnet restore ToDoWizard.slnx --force-evaluate
 dotnet run --project src/ToDoWizard.Web --no-restore
 ```
+
+Для библиотек Blazor задан диапазон `10.0.*`. Команда восстановления заново подбирает последние стабильные патчи этой ветки. CI выполняет тот же шаг перед сборкой и тестами. Когда исправление выходит в ветке 10.0, достаточно повторить восстановление и пересобрать приложение.
 
 Откройте [http://localhost:5070](http://localhost:5070). Порт задан в профиле `http` в `launchSettings.json`. Для локального запуска достаточно SDK.
 
