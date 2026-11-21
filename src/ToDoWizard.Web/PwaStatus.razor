@@ -1,0 +1,94 @@
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.WebAssembly.Hosting
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject IWebAssemblyHostEnvironment Host
+
+<footer class="pwa-status" aria-label="Состояние приложения">
+    <span role="status">@connectionLabel</span>
+    <span>Данные на этом устройстве</span>
+    @if (StatusMessage is { } message)
+    {
+        <span class="pwa-message" role="status">@message</span>
+    }
+    @if (canCheck)
+    {
+        <button class="pwa-check" type="button" @onclick="CheckUpdate">Проверить обновления</button>
+    }
+</footer>
+
+@code {
+    private IJSObjectReference? module;
+    private IJSObjectReference? monitor;
+    private DotNetObjectReference<PwaStatus>? callback;
+    private string connectionLabel = "Проверка сети…";
+    private string state = "initial";
+    private bool canCheck;
+
+    private string? StatusMessage => state switch
+    {
+        "preparing" => "Подготовка к работе без сети…",
+        "ready" => "Офлайн-запуск готов",
+        "checking" => "Проверка обновлений…",
+        "loading-update" => "Загрузка обновления…",
+        "waiting" => "Обновление готово. Сохраните правки, закройте все окна и вкладки ToDoWizard, затем откройте приложение снова.",
+        "update-failed" => "Не удалось загрузить обновление. Текущая версия продолжает работать.",
+        "setup-failed" => "Не удалось подготовить офлайн-запуск. Повторите попытку при подключении к сети.",
+        "unavailable" => "Офлайн-запуск недоступен в этом браузере или для этого адреса.",
+        _ => null,
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./pwa-status.js");
+            callback = DotNetObjectReference.Create(this);
+            monitor = await module.InvokeAsync<IJSObjectReference>("startPwaStatus", callback, !Host.IsDevelopment());
+        }
+        catch (JSException)
+        {
+            connectionLabel = "Состояние сети недоступно";
+            state = "unavailable";
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public Task SetBrowserStatus(bool online, string pwaState, bool canCheckForUpdate) => InvokeAsync(() =>
+    {
+        connectionLabel = online ? "В сети" : "Без сети";
+        state = pwaState;
+        canCheck = canCheckForUpdate;
+        StateHasChanged();
+    });
+
+    private async Task CheckUpdate()
+    {
+        if (monitor is not null)
+        {
+            await monitor.InvokeVoidAsync("check");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (monitor is not null)
+        {
+            await monitor.InvokeVoidAsync("close");
+            await monitor.DisposeAsync();
+        }
+
+        callback?.Dispose();
+        if (module is not null)
+        {
+            await module.DisposeAsync();
+        }
+    }
+}

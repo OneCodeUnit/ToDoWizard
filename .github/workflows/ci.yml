@@ -24,6 +24,8 @@ jobs:
         run: dotnet build ToDoWizard.slnx --configuration Release --no-restore
       - name: Unit tests
         run: dotnet test ToDoWizard.slnx --configuration Release --no-build
+      - name: Publish PWA
+        run: dotnet publish src/ToDoWizard.Web --configuration Release --no-restore
       - name: Install browser tests
         run: |
           python3 -m venv "$RUNNER_TEMP/todowizard-web-tests"

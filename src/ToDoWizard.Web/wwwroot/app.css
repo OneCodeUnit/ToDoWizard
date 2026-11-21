@@ -10,6 +10,46 @@ body {
   margin: 0;
 }
 
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+#app > .board {
+  flex: 1;
+  min-height: 0;
+}
+
+.pwa-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
+  padding: .5rem 1rem;
+  border-top: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+  background: Canvas;
+  color: CanvasText;
+  font-size: .875rem;
+}
+
+#app:has(> .board[data-theme="dark"]) > .pwa-status { color-scheme: dark; }
+#app:has(> .board[data-theme="light"]) > .pwa-status { color-scheme: light; }
+
+.pwa-message { flex: 1 1 16rem; }
+
+.pwa-check {
+  min-height: 2.75rem;
+  padding-inline: .65rem;
+  border: 1px solid GrayText;
+  border-radius: .45rem;
+  background: Canvas;
+  color: CanvasText;
+  font: inherit;
+  cursor: pointer;
+}
+
 .loading {
   max-inline-size: 48rem;
   margin-inline: auto;
