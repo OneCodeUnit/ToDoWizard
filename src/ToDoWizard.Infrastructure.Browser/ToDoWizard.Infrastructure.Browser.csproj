@@ -5,5 +5,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.JSInterop" Version="10.0.*" />
     <ProjectReference Include="../ToDoWizard.Application/ToDoWizard.Application.csproj" />
+    <ProjectReference Include="../ToDoWizard.Cryptography/ToDoWizard.Cryptography.csproj" />
   </ItemGroup>
 </Project>

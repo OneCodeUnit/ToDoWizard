@@ -1,10 +1,12 @@
 <Solution>
   <Project Path="src/ToDoWizard.Application/ToDoWizard.Application.csproj" />
+  <Project Path="src/ToDoWizard.Cryptography/ToDoWizard.Cryptography.csproj" />
   <Project Path="src/ToDoWizard.Domain/ToDoWizard.Domain.csproj" />
   <Project Path="src/ToDoWizard.Infrastructure.Browser/ToDoWizard.Infrastructure.Browser.csproj" />
   <Project Path="src/ToDoWizard.Sync/ToDoWizard.Sync.csproj" />
   <Project Path="src/ToDoWizard.UI/ToDoWizard.UI.csproj" />
   <Project Path="src/ToDoWizard.Web/ToDoWizard.Web.csproj" />
+  <Project Path="tests/ToDoWizard.Cryptography.Tests/ToDoWizard.Cryptography.Tests.csproj" />
   <Project Path="tests/ToDoWizard.Domain.Tests/ToDoWizard.Domain.Tests.csproj" />
   <Project Path="tests/ToDoWizard.Sync.Tests/ToDoWizard.Sync.Tests.csproj" />
 </Solution>

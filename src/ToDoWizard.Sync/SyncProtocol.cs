@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace ToDoWizard.Sync;
 
@@ -20,10 +21,16 @@ public static class SyncProtocol
 }
 
 public sealed record OperationEnvelope(
-    int ProtocolVersion, Guid VaultId, Guid OperationId, Guid DeviceId, int KeyVersion,
-    ImmutableArray<byte> Nonce, ImmutableArray<byte> Ciphertext)
+    [property: JsonPropertyName("protocolVersion"), JsonRequired] int ProtocolVersion,
+    [property: JsonPropertyName("vaultId"), JsonRequired] Guid VaultId,
+    [property: JsonPropertyName("operationId"), JsonRequired] Guid OperationId,
+    [property: JsonPropertyName("deviceId"), JsonRequired] Guid DeviceId,
+    [property: JsonPropertyName("keyVersion"), JsonRequired] int KeyVersion,
+    [property: JsonPropertyName("nonce"), JsonRequired, JsonConverter(typeof(EnvelopeBytesJsonConverter))] ImmutableArray<byte> Nonce,
+    [property: JsonPropertyName("ciphertext"), JsonRequired, JsonConverter(typeof(EnvelopeBytesJsonConverter))] ImmutableArray<byte> Ciphertext)
 {
     // Upper bound for a base64url envelope in compact JSON, including separators.
+    [JsonIgnore]
     public int WireSizeBound => 512 + (4 * (Nonce.Length + Ciphertext.Length) + 2) / 3;
 
     public void Validate(Guid vaultId)

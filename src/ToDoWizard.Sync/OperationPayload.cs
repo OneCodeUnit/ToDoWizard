@@ -137,7 +137,7 @@ public static class OperationPayload
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException)
         {
-            throw new SyncProtocolException("Invalid encrypted operation body.", exception);
+            throw new SyncProtocolException("Invalid encrypted operation body.");
         }
     }
 }
