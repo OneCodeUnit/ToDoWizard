@@ -4,6 +4,11 @@
     <aside class="board-sidebar" aria-label="Навигация">
         <div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div>
 
+        <label class="search-box">
+            <Glyph Name="search" />
+            <input type="search" aria-label="Поиск задач" placeholder="Поиск задач" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
+        </label>
+
         <nav class="menu" aria-label="Обзоры">
             @foreach (var section in Overviews)
             {
@@ -36,13 +41,6 @@
     </aside>
 
     <main class="board-main">
-        <div class="topbar">
-            <label class="search-box">
-                <Glyph Name="search" />
-                <input type="search" aria-label="Поиск задач" placeholder="Поиск задач" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
-            </label>
-        </div>
-
         @if (error is not null)
         {
             <p class="message error" role="alert">@error</p>

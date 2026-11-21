@@ -69,8 +69,11 @@
   border-inline-end: 1px solid var(--line);
 }
 
-.brand { display: flex; align-items: center; gap: .6rem; padding: 0 .5rem 1rem; font-size: 1.25rem; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: .6rem; padding-inline: .5rem; font-size: 1.25rem; font-weight: 700; }
 .brand-mark { display: grid; place-items: center; width: 2rem; height: 2rem; background: var(--accent); color: var(--on-accent); border-radius: .6rem; }
+.search-box { display: flex; align-items: center; gap: .55rem; padding: .2rem .7rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); color: var(--muted); }
+.search-box svg { flex-shrink: 0; }
+.board .search-box input { flex: 1; border: 0; padding-inline: .15rem; }
 .menu { display: grid; gap: .25rem; min-width: 0; }
 .menu-item {
   min-width: 0;
@@ -96,11 +99,7 @@
 .settings-button { margin-top: auto; }
 
 .board-main { width: min(100%, 66rem); min-width: 0; padding: 1.5rem clamp(1rem, 5vw, 4rem) 3rem; }
-.topbar { display: flex; justify-content: flex-end; }
-.search-box { display: flex; align-items: center; gap: .55rem; width: min(100%, 22rem); padding: .2rem .7rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); color: var(--muted); }
-.search-box svg { flex-shrink: 0; }
-.board .search-box input { border: 0; padding-inline: .15rem; }
-.view-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 2rem 1rem; }
+.view-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block-end: 1rem; }
 .view-heading h1 { min-width: 0; font-size: clamp(1.8rem, 4.5vw, 3rem); letter-spacing: -.035em; line-height: 1.14; overflow-wrap: anywhere; }
 .view-tools { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .sort-control { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; color: var(--muted); font-size: .9rem; }
@@ -115,7 +114,6 @@
   color: var(--text);
   padding: .4rem .65rem;
 }
-.search-box input { width: 100%; }
 .board textarea { resize: vertical; }
 .board input[type="color"] { padding: .2rem; }
 .board input[type="checkbox"] { accent-color: var(--accent); }
@@ -181,9 +179,6 @@
   .menu-item { font-size: .875rem; padding-inline: .4rem; }
   .sidebar-heading { padding-inline-start: .4rem; }
   .settings-button { align-self: flex-start; }
-  .topbar { justify-content: stretch; }
-  .search-box { width: 100%; }
-  .view-heading { margin-block-start: 1.4rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
