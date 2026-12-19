@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using ToDoWizard.Application;
 using ToDoWizard.Domain;
 
@@ -38,6 +39,7 @@ public sealed partial class TaskBoard
     private string sort = "position";
     private bool settingsOpen;
     private bool mobileNavigationOpen;
+    private bool desktopNavigationOpen = true;
     private bool showOrphans;
     private bool loading = true;
     private bool writing;
@@ -54,6 +56,7 @@ public sealed partial class TaskBoard
     private ElementReference viewHeading;
     private string? focusTarget;
 
+    [Inject] public IJSRuntime JS { get; set; } = null!;
     [Inject] public ITaskStore Store { get; set; } = null!;
     [Inject] public TimeProvider Clock { get; set; } = null!;
     [Inject] public NavigationManager Navigation { get; set; } = null!;
@@ -77,6 +80,15 @@ public sealed partial class TaskBoard
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            try
+            {
+                desktopNavigationOpen = await JS.InvokeAsync<string?>("localStorage.getItem", "tdw.sidebar") != "closed";
+                StateHasChanged();
+            }
+            catch (JSException) { }
+        }
         var target = focusTarget;
         focusTarget = null;
         switch (target)
@@ -229,6 +241,13 @@ public sealed partial class TaskBoard
         StoreError.UpgradeRequired => "Хранилище использует другую версию схемы. Закройте старые вкладки и перезагрузите приложение.",
         _ => "Не удалось обратиться к локальному хранилищу.",
     };
+
+    private async Task ToggleDesktopNavigation()
+    {
+        desktopNavigationOpen = !desktopNavigationOpen;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", "tdw.sidebar", desktopNavigationOpen ? "open" : "closed"); }
+        catch (JSException) { }
+    }
 
     private void SelectOverview(TaskOverview value)
     {

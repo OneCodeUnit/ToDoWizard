@@ -1,13 +1,8 @@
 @implements IAsyncDisposable
 
-<div class="board" data-theme="@workspace.Theme">
+<div class="board @(desktopNavigationOpen ? "" : "desktop-nav-closed")" data-theme="@workspace.Theme">
     <aside id="board-navigation" class="board-sidebar @(mobileNavigationOpen ? "mobile-open" : "")" aria-label="Навигация">
         <div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div>
-
-        <label class="search-box">
-            <Glyph Name="search" />
-            <input type="search" aria-label="Поиск задач" placeholder="Поиск" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
-        </label>
 
         <nav class="menu overview-menu" aria-label="Обзоры">
             @foreach (var section in Overviews)
@@ -48,7 +43,12 @@
 
     <main class="board-main" style="--view-color: @(SelectedList?.Value.Color ?? (overview switch { TaskOverview.Today => "#0a84ff", TaskOverview.Scheduled => "#ff453a", TaskOverview.Completed => "#82919a", _ => "var(--text)" }))">
         <div class="top-bar">
+            <button type="button" class="secondary desktop-menu-toggle" aria-controls="board-navigation" aria-expanded="@desktopNavigationOpen" @onclick="ToggleDesktopNavigation">☰ Меню</button>
             <button type="button" class="secondary mobile-menu-toggle" aria-controls="board-navigation" aria-expanded="@mobileNavigationOpen" @onclick="() => mobileNavigationOpen = !mobileNavigationOpen">☰ Меню</button>
+            <label class="search-box">
+            <Glyph Name="search" />
+            <input type="search" aria-label="Поиск задач" placeholder="Поиск" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
+        </label>
             @if (!settingsOpen && workspace.Lists.Length > 0 && overview != TaskOverview.Completed)
             {
                 <button type="button" class="primary add-task" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /> Новая задача</button>

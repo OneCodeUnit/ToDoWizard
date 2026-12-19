@@ -296,3 +296,15 @@
   .mobile-menu-toggle { display: inline-flex; margin-inline-end: auto; }
   .top-bar { justify-content: space-between; }
 }
+
+.desktop-menu-toggle { margin-inline-end: auto; }
+.top-bar .search-box { width: min(100%, 20rem); }
+@media (min-width: 721px) {
+  .board.desktop-nav-closed { grid-template-columns: minmax(0, 1fr); }
+  .desktop-nav-closed .board-sidebar { display: none; }
+}
+@media (max-width: 720px) {
+  .desktop-menu-toggle { display: none; }
+  .top-bar { flex-wrap: wrap; }
+  .top-bar .search-box { order: 3; width: 100%; }
+}
