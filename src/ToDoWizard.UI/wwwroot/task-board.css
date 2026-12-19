@@ -398,3 +398,16 @@
 .scheduled-group { border-top: 1px solid var(--line); padding-top: .7rem; }
 
 .day-time-settings label { display: grid; gap: .3rem; }
+
+.day-time-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.day-time-settings > p, .day-time-settings > button { grid-column: 1 / -1; }
+
+/* Keep top-bar controls aligned as the available width changes. */
+.top-bar .icon-button, .top-bar .search-box, .top-bar .add-task { height: 2.75rem; }
+.top-bar .search-box { min-width: 0; padding-block: 0; }
+.board .top-bar .search-box input { min-width: 0; min-height: 0; height: 100%; }
+.top-bar .add-task { flex: 0 0 auto; white-space: nowrap; }
+
+/* Match the sidebar toggle to the other toolbar controls. */
+.top-bar .desktop-menu-toggle, .top-bar .mobile-menu-toggle { background: var(--panel); border-color: var(--line); }
+.top-bar .desktop-menu-toggle:hover, .top-bar .mobile-menu-toggle:hover { background: var(--accent-bg); }

@@ -36,7 +36,8 @@ internal static class AuthApi
 
     public static void Map(RouteGroupBuilder api)
     {
-        var auth = api.MapGroup("/auth");
+        var auth = api.MapGroup("/auth")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(8 * 1024));
         auth.MapGet("/csrf", (HttpContext http, IAntiforgery csrf) =>
             Results.Ok(new { token = csrf.GetAndStoreTokens(http).RequestToken }));
         auth.MapPost("/register", RegisterAsync).RequireRateLimiting("auth");
@@ -176,6 +177,6 @@ internal static class AuthApi
     }
 
     private static bool ValidCredentials(string? userName, string? password) =>
-        userName is { Length: >= 3 and <= 64 } && !string.IsNullOrWhiteSpace(userName) &&
+        userName is { Length: >= 3 and <= 64 } && !string.IsNullOrWhiteSpace(userName) && !userName.Any(char.IsControl) &&
         password is { Length: >= 1 and <= 128 };
 }

@@ -71,8 +71,10 @@ public sealed class PostgreSqlApiTests
     public async Task RegistrationToggleAuthenticationAndCsrfAreEnforced()
     {
         using var anonymous = CreateClient(factory!);
-        var absent = await anonymous.GetAsync("/api/auth/session");
+        using var absent = await anonymous.GetAsync("/api/auth/session");
         Assert.AreEqual(HttpStatusCode.Unauthorized, absent.StatusCode);
+        Assert.AreEqual("nosniff", absent.Headers.GetValues("X-Content-Type-Options").Single());
+        StringAssert.Contains(absent.Headers.GetValues("Content-Security-Policy").Single(), "frame-ancestors 'none'");
         await ExpectError(await anonymous.PostAsJsonAsync("/api/auth/register", new { userName = "owner", password = Password }),
             HttpStatusCode.BadRequest, "invalid_csrf");
         await ExpectError(await anonymous.GetAsync("http://localhost/api/auth/csrf"), HttpStatusCode.BadRequest, "https_required");
@@ -92,6 +94,18 @@ public sealed class PostgreSqlApiTests
         Assert.AreEqual(HttpStatusCode.NoContent,
             (await SendAsync(owner.Client, HttpMethod.Post, "/api/auth/logout", new { })).StatusCode);
         Assert.AreEqual(HttpStatusCode.Unauthorized, (await staleCookie.GetAsync("/api/auth/session")).StatusCode);
+    }
+
+    [TestMethod]
+    public async Task AuthenticationRejectsInvalidNamesAndOversizedBodies()
+    {
+        using var client = CreateClient(factory!);
+        await ExpectError(await SendAsync(client, HttpMethod.Post, "/api/auth/login",
+            new { userName = "bad\0name", password = Password, deviceId = Guid.NewGuid(), deviceName = "test" }),
+            HttpStatusCode.BadRequest, "invalid_request");
+        using var large = new StringContent(new string(' ', 8193), Encoding.UTF8, "application/json");
+        await ExpectError(await client.PostAsync("/api/auth/register", large),
+            HttpStatusCode.RequestEntityTooLarge, "payload_too_large");
     }
 
     [TestMethod]

@@ -50,8 +50,30 @@ public sealed record OperationEnvelope(
 }
 
 public sealed record JournalEntry(long Position, OperationEnvelope Envelope);
-public sealed record DownloadPage(Guid VaultId, Guid Epoch, long After, long Head, ImmutableArray<JournalEntry> Entries);
+public sealed record DownloadPage(Guid VaultId, Guid Epoch, long After, long Head, ImmutableArray<JournalEntry> Entries)
+{
+    public void ValidateEntries()
+    {
+        if (Entries.IsDefault || Entries.Length > SyncProtocol.MaxChanges ||
+            Entries.Any(entry => entry?.Envelope is null))
+        {
+            throw new SyncProtocolException("Invalid journal entries.");
+        }
+    }
+}
 public sealed record ConfirmedOperation(Guid OperationId, long Position);
-public sealed record UploadReceipt(Guid VaultId, Guid Epoch, ImmutableArray<ConfirmedOperation> Operations);
+public sealed record UploadReceipt(Guid VaultId, Guid Epoch, ImmutableArray<ConfirmedOperation> Operations)
+{
+    public void ValidateOperations()
+    {
+        if (Operations.IsDefaultOrEmpty || Operations.Length > SyncProtocol.MaxChanges ||
+            Operations.Any(item => item is null || item.Position <= 0 || item.OperationId == Guid.Empty) ||
+            Operations.Select(item => item.OperationId).Distinct().Count() != Operations.Length ||
+            Operations.Select(item => item.Position).Distinct().Count() != Operations.Length)
+        {
+            throw new SyncProtocolException("Invalid confirmation batch.");
+        }
+    }
+}
 
 public sealed class SyncProtocolException(string message, Exception? innerException = null) : Exception(message, innerException);

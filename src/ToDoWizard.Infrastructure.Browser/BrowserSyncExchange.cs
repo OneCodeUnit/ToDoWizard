@@ -34,7 +34,7 @@ public sealed class BrowserSyncExchange(BrowserTaskStore store, BrowserSyncApi a
         {
             var receipt = await api.UploadAsync(vaultId, replica.Epoch, batch, false, token);
             var expected = batch.Select(envelope => envelope.OperationId).ToHashSet();
-            if (receipt.Operations.IsDefault || receipt.Operations.Length != expected.Count ||
+            if (receipt.Operations.Length != expected.Count ||
                 !expected.SetEquals(receipt.Operations.Select(operation => operation.OperationId)))
             {
                 throw new SyncProtocolException("The acknowledgement does not match the submitted batch.");
@@ -45,10 +45,6 @@ public sealed class BrowserSyncExchange(BrowserTaskStore store, BrowserSyncApi a
         }
 
         var page = await api.ReadPageAsync(vaultId, snapshot.Journal, SyncProtocol.MaxChanges, token);
-        if (page.Entries.IsDefault || page.Entries.Length > SyncProtocol.MaxChanges)
-        {
-            throw new SyncProtocolException("Invalid journal page.");
-        }
         var decoded = new Dictionary<Guid, SyncOperation>();
         foreach (var entry in page.Entries)
         {

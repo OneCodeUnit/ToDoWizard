@@ -125,6 +125,11 @@ public sealed partial class TaskBoard
             }
             catch (Exception exception) when (exception is JSException or JsonException) { }
         }
+        if (pickerRegistration is not null)
+        {
+            try { await pickerRegistration.InvokeVoidAsync("syncNavigation"); }
+            catch (JSException) { }
+        }
         var target = focusTarget;
         focusTarget = null;
         switch (target)
@@ -405,12 +410,11 @@ public sealed partial class TaskBoard
 
         var groups = tasks.GroupBy(entry => calendar.IsOverdue(entry.Value) || (entry.Value.IsCompleted && entry.Value.Due is { } pastDue && calendar.DueDate(pastDue) < calendar.Today)
                 ? DateOnly.MinValue
-                : entry.Value.Due is { } due ? calendar.DueDate(due) : DateOnly.MaxValue)
+                : calendar.DueDate(entry.Value.Due!))
             .OrderBy(group => group.Key);
         foreach (var group in groups)
         {
             var label = group.Key == DateOnly.MinValue ? "Просрочено"
-                : group.Key == DateOnly.MaxValue ? "Без срока"
                 : group.Key == calendar.Today ? "Сегодня"
                 : group.Key == calendar.Today.AddDays(1) ? "Завтра"
                 : group.Key == calendar.Today.AddDays(2) ? "Послезавтра"
@@ -467,7 +471,11 @@ public sealed partial class TaskBoard
         times = new TimeOnly[5];
         if (values is not { Length: 5 }) return false;
         for (var i = 0; i < times.Length; i++)
-            if (!TimeOnly.TryParse(values[i], CultureInfo.InvariantCulture, DateTimeStyles.None, out times[i]) || (i > 0 && times[i] <= times[i - 1])) return false;
+        {
+            if (!TimeOnly.TryParse(values[i], CultureInfo.InvariantCulture, DateTimeStyles.None, out times[i]) ||
+                times[i].Ticks % TimeSpan.TicksPerMinute != 0 ||
+                (i > 0 && times[i] <= times[i - 1])) return false;
+        }
         return true;
     }
 
@@ -735,7 +743,8 @@ public sealed partial class TaskBoard
             _ => false,
         };
 
-        private bool followDate;
+        private bool followDate = original?.Value.Recurrence is { Frequency: RecurrenceFrequency.Weekly, Interval: 1 } rule
+            && date is { } start && rule.Days == TaskRecurrence.DayFlag(start.DayOfWeek);
 
         public void ApplyPreset(RecurrencePreset preset)
         {

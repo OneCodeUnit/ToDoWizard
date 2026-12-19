@@ -3,7 +3,7 @@
 <div @ref="boardElement" class="board @(desktopNavigationOpen ? "" : "desktop-nav-closed")" data-theme="@workspace.Theme">
     @if (mobileNavigationOpen)
     {
-        <button type="button" class="mobile-nav-backdrop" aria-label="Закрыть боковую панель" @onclick="() => mobileNavigationOpen = false"></button>
+        <button type="button" class="mobile-nav-backdrop" tabindex="-1" aria-label="Закрыть боковую панель" @onclick="() => mobileNavigationOpen = false"></button>
     }
     <aside id="board-navigation" class="board-sidebar @(mobileNavigationOpen ? "mobile-open" : "")" aria-label="Навигация">
         <div class="sidebar-top"><div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div><button type="button" class="icon-button mobile-nav-close" aria-label="Закрыть боковую панель" @onclick="() => mobileNavigationOpen = false">✕</button></div>
@@ -87,7 +87,7 @@
                     @for (var index = 0; index < DayLabels.Length; index++)
                     {
                         var position = index;
-                        <label>@DayLabels[position] <input type="time" value="@dayTimeInputs[position]" @onchange="args => dayTimeInputs[position] = args.Value?.ToString() ?? string.Empty" /></label>
+                        <label>@DayLabels[position] <input type="time" data-native-picker value="@dayTimeInputs[position]" @onchange="args => dayTimeInputs[position] = args.Value?.ToString() ?? string.Empty" /></label>
                     }
                     <button class="secondary" type="button" @onclick="SaveDayTimes">Сохранить время суток</button>
                     @if (dayTimeMessage is not null) { <p role="status">@dayTimeMessage</p> }

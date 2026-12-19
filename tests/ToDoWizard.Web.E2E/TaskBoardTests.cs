@@ -95,6 +95,11 @@ public sealed class TaskBoardTests
         await Expect(page.Checkbox("Понедельник")).Not.ToBeCheckedAsync();
         await page.Button("Сохранить задачу").ClickAsync();
         await Expect(page.Locator(".task-details").Filter(new() { HasText = "Черновик" })).ToContainTextAsync("Не потерять");
+        await page.Button("Сведения о задаче «Черновик»").ClickAsync();
+        await page.Checkbox("Изменить этот и следующие экземпляры").CheckAsync();
+        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-02-02");
+        await Expect(page.Checkbox("Среда")).ToBeCheckedAsync();
+        await Expect(page.Checkbox("Вторник")).Not.ToBeCheckedAsync();
     }
 
     [TestMethod]
@@ -188,8 +193,11 @@ public sealed class TaskBoardTests
     {
         await page.GotoAsync(await TestHosts.DevUrlAsync());
         await AddListAsync("Распорядок");
+        await page.EvaluateAsync("""() => localStorage.setItem("tdw.dayTimes", JSON.stringify(["09:00:20","12:00","15:00","18:00","21:00"]))""");
+        await page.ReloadAsync();
         await page.Button("Настройки").ClickAsync();
         var settings = page.GetByRole(AriaRole.Group, new() { Name = "Время суток" });
+        await Expect(settings.GetByLabel("Утром")).ToHaveValueAsync("09:00");
         await settings.GetByLabel("Днём").FillAsync("16:30");
         await page.Button("Сохранить время суток").ClickAsync();
         await Expect(page.GetByText("Время суток сохранено на этом устройстве.")).ToBeVisibleAsync();
@@ -280,7 +288,7 @@ public sealed class TaskBoardTests
         await page.GotoAsync(await TestHosts.DevUrlAsync());
         await AddListAsync("Планы");
         var past = DateTime.UtcNow.AddDays(-4).ToString("yyyy-MM-dd");
-        var future = DateTime.UtcNow.AddDays(4).ToString("yyyy-MM-dd");
+        const string future = "9999-12-31";
         foreach (var (title, date) in new[] { ("Будущая задача", future), ("Просроченная задача", past) })
         {
             await page.Button("Новая задача").ClickAsync();
@@ -290,10 +298,44 @@ public sealed class TaskBoardTests
         }
         await page.Navigation("Обзоры").Button("В планах", exact: false).ClickAsync();
         await Expect(page.Heading("Просрочено")).ToBeVisibleAsync();
-        await Expect(page.Locator(".task-group-heading")).ToHaveCountAsync(2);
+        await Expect(page.Locator(".task-group-heading").Last).ToContainTextAsync("9999");
         await page.GetByLabel("Порядок").SelectOptionAsync("title");
         await Expect(page.Locator(".task-group-heading")).ToHaveCountAsync(2);
         await Expect(page.Heading("Просрочено")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    public async Task TopBarControlsRemainAlignedAtIntermediateWidth()
+    {
+        await page.SetViewportSizeAsync(780, 844);
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Проверка панели");
+        var dimensions = await page.EvaluateAsync<double[]>("""
+            () => ['.desktop-menu-toggle', '.search-box', '.add-task'].map(selector => document.querySelector(selector).getBoundingClientRect().height)
+            """);
+        Assert.IsTrue(dimensions.Max() - dimensions.Min() < 1, $"Высоты отличаются: {string.Join(", ", dimensions)}");
+        await AssertNoHorizontalOverflowAsync();
+    }
+
+    private async Task AssertNoHorizontalOverflowAsync() => Assert.IsTrue(
+        await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+
+    [TestMethod]
+    public async Task MobileNavigationTrapsFocusAndReturnsItOnEscape()
+    {
+        await page.SetViewportSizeAsync(390, 844);
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        var toggle = page.Locator(".mobile-menu-toggle");
+        await toggle.ClickAsync();
+        var close = page.Locator(".mobile-nav-close");
+        await Expect(close).ToBeFocusedAsync();
+        await close.PressAsync("Shift+Tab");
+        await Expect(page.Button("Настройки")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(close).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.Navigation("Обзоры")).ToBeHiddenAsync();
+        await Expect(toggle).ToBeFocusedAsync();
     }
 
     [TestMethod]

@@ -114,6 +114,12 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
         await Api.Error(500, "server_error").ExecuteAsync(context);
     },
 });
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    await next(context);
+});
 app.UseRouting();
 app.Use(async (context, next) =>
 {

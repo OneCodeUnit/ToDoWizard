@@ -49,7 +49,9 @@ public sealed class BrowserSyncApi(HttpClient http)
         var path = VaultPath(vaultId, $"changes?after={journal.Cursor.ToString(CultureInfo.InvariantCulture)}&limit={limit}");
         if (journal.Epoch is { } epoch) path += $"&epoch={epoch:D}";
         using var response = await http.GetAsync(path, token);
-        return await ReadAsync(response, Json.DownloadPage, token);
+        var page = await ReadAsync(response, Json.DownloadPage, token);
+        page.ValidateEntries();
+        return page;
     }
 
     public async Task<UploadReceipt> UploadAsync(Guid vaultId, Guid? epoch, OperationEnvelope[] envelopes,
@@ -57,7 +59,9 @@ public sealed class BrowserSyncApi(HttpClient http)
     {
         using var response = await PostAsync(VaultPath(vaultId, "changes"),
             JsonContent.Create(new Upload(epoch, envelopes, initialize), Json.Upload), token);
-        return await ReadAsync(response, Json.UploadReceipt, token);
+        var receipt = await ReadAsync(response, Json.UploadReceipt, token);
+        receipt.ValidateOperations();
+        return receipt;
     }
 
     public async Task AcknowledgeAsync(Guid vaultId, BrowserJournal journal, CancellationToken token)

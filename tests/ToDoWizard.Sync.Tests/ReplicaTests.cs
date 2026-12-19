@@ -178,7 +178,8 @@ public sealed class ReplicaTests
         Assert.ThrowsExactly<SyncProtocolException>(() => previous.ApplyPage(gap, setup.Wire.Decode));
         Assert.AreEqual(0L, previous.Cursor);
         Assert.IsNull(previous.Projection.FindList(Inbox));
-        Assert.AreEqual(2L, previous.ApplyPage(page, setup.Wire.Decode).Cursor);
+        Assert.ThrowsExactly<SyncProtocolException>(() => previous.ApplyPage(page with { Entries = [null!] }, setup.Wire.Decode));
+        Assert.ThrowsExactly<SyncProtocolException>(() => previous.ApplyPage(page with { Entries = [new(1, null!)] }, setup.Wire.Decode));
     }
 
     [TestMethod]
@@ -194,6 +195,9 @@ public sealed class ReplicaTests
         var invalid = receipt with { Operations = receipt.Operations.Add(new ConfirmedOperation(Guid.NewGuid(), 4)) };
 
         Assert.ThrowsExactly<SyncProtocolException>(() => uploading.Confirm(invalid));
+        Assert.ThrowsExactly<SyncProtocolException>(() => uploading.Confirm(receipt with { Operations = [null!] }));
+        var duplicatePosition = receipt with { Operations = [receipt.Operations[0], new(second, receipt.Operations[0].Position)] };
+        Assert.ThrowsExactly<SyncProtocolException>(() => uploading.Confirm(duplicatePosition));
         Assert.AreEqual(2, uploading.Pending.Count);
         CollectionAssert.AreEqual(new[] { second }, uploading.Confirm(receipt).Pending.Keys.ToArray());
     }

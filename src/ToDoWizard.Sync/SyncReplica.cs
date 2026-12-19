@@ -58,16 +58,12 @@ public sealed record SyncReplica
     public SyncReplica Confirm(UploadReceipt receipt)
     {
         RequireJournal(receipt.VaultId, receipt.Epoch);
-        if (receipt.Operations.IsDefaultOrEmpty || receipt.Operations.Length > SyncProtocol.MaxChanges ||
-            receipt.Operations.Select(item => item.OperationId).Distinct().Count() != receipt.Operations.Length)
-        {
-            throw new SyncProtocolException("Invalid confirmation batch.");
-        }
+        receipt.ValidateOperations();
 
         var pending = Pending;
         foreach (var operation in receipt.Operations)
         {
-            if (operation.Position <= 0 || !Applied.TryGetValue(operation.OperationId, out var version) || version.DeviceId != DeviceId)
+            if (!Applied.TryGetValue(operation.OperationId, out var version) || version.DeviceId != DeviceId)
             {
                 throw new SyncProtocolException("Confirmation is not for an operation from this device.");
             }
@@ -81,7 +77,8 @@ public sealed record SyncReplica
     public SyncReplica ApplyPage(DownloadPage page, Func<OperationEnvelope, SyncOperation> decode)
     {
         RequireJournal(page.VaultId, page.Epoch);
-        if (page.Entries.IsDefault || page.Entries.Length > SyncProtocol.MaxChanges || page.After < 0 ||
+        page.ValidateEntries();
+        if (page.After < 0 ||
             page.Head < page.After || page.Entries.Length > page.Head - page.After ||
             (page.Entries.IsEmpty && page.Head != page.After))
         {
