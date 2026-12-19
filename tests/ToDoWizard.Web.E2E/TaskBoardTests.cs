@@ -33,8 +33,8 @@ public sealed class TaskBoardTests
         await page.Button("Новая задача").ClickAsync();
         await Expect(page.GetByLabel("Название задачи")).ToBeFocusedAsync();
         await page.GetByLabel("Название задачи").FillAsync("Купить книги");
-        await page.Locator(".task-extra summary").ClickAsync();
         await page.GetByLabel("Заметка").FillAsync("Проверить каталог");
+        await page.Locator(".task-extra summary").ClickAsync();
         await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2026-11-30");
         await page.GetByLabel("Время", new() { Exact = true }).FillAsync("08:30");
         await page.Checkbox("Важная задача").CheckAsync();
@@ -70,6 +70,22 @@ public sealed class TaskBoardTests
         await Expect(page.Locator(".board")).ToHaveAttributeAsync("data-theme", "dark");
         await page.Navigation("Мои списки").Button("Дом", exact: false).ClickAsync();
         await Expect(title).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    public async Task InlineCreationSupportsEnterAndEscape()
+    {
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Быстрые задачи");
+        await page.Button("Новая задача").ClickAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Отменённая задача");
+        await page.GetByLabel("Название задачи").PressAsync("Escape");
+        await Expect(page.GetByLabel("Редактор задачи")).ToHaveCountAsync(0);
+        await page.Button("Новая задача").ClickAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Новая задача из строки");
+        await page.GetByLabel("Заметка").FillAsync("Важная заметка");
+        await page.GetByLabel("Название задачи").PressAsync("Enter");
+        await Expect(page.Locator(".task-details").Filter(new() { HasText = "Новая задача из строки" })).ToContainTextAsync("Важная заметка");
     }
 
     [TestMethod]
@@ -170,7 +186,11 @@ public sealed class TaskBoardTests
 
     private async Task AddListAsync(string name)
     {
-        if (await page.Button("☰ Меню").IsVisibleAsync()) await page.Button("☰ Меню").ClickAsync();
+        if (page.ViewportSize is { Width: <= 720 })
+        {
+            await Expect(page.Locator(".mobile-menu-toggle")).ToBeVisibleAsync();
+            await page.Locator(".mobile-menu-toggle").ClickAsync();
+        }
         await page.Button("Новый список").ClickAsync();
         var field = page.GetByLabel("Название списка");
         await Expect(field).ToBeFocusedAsync();

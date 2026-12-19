@@ -215,8 +215,8 @@ public sealed class BrowserSyncTests
         await AddListAsync(a, "Календарь");
         await a.Button("Новая задача").ClickAsync();
         await a.GetByLabel("Название задачи").FillAsync("Месячный отчёт");
-        await a.Locator(".task-extra summary").ClickAsync();
         await a.GetByLabel("Заметка").FillAsync("Шаблон заметки");
+        await a.Locator(".task-extra summary").ClickAsync();
         await a.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-01-31");
         await a.GetByLabel("Повторение", new() { Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "По месяцам" });
         await a.GetByLabel("Повторять до").FillAsync("2028-03-31");
@@ -292,7 +292,6 @@ public sealed class BrowserSyncTests
         await page.GetByLabel("Название задачи").FillAsync(title);
         if (note is not null)
         {
-            await page.Locator(".task-extra summary").ClickAsync();
             await page.GetByLabel("Заметка").FillAsync(note);
         }
         await page.Button("Сохранить задачу").ClickAsync();

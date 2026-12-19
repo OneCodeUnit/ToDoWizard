@@ -139,14 +139,20 @@
             </form>
         }
 
+        @if (undo is { } deletion)
+        {
+            <div class="message undo"><span role="status">@deletion.Message</span><button class="secondary" @onclick="UndoDelete" disabled="@CannotWrite">Отменить удаление</button></div>
+        }
+
+        <div class="task-list-area">
         @if (taskDraft is { } taskForm)
         {
-            <form class="editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault>
+            <form class="editor task-inline-editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault @onkeydown="TaskEditorKeyDown">
                 <label>Название задачи <input @ref="taskTitleInput" @bind="taskForm.Title" required maxlength="@TaskItem.MaxTitleLength" /></label>
                 <label>Дата <input type="date" @bind="taskForm.Date" /></label>
+                <label>Заметка <textarea @bind="taskForm.Note" maxlength="@TaskItem.MaxNoteLength" rows="2"></textarea></label>
                 <details class="task-extra" open="@(taskForm.Original is not null)">
                     <summary>Дополнительно <span class="muted">Список, заметка, время и повторение</span></summary>
-                <label>Заметка <textarea @bind="taskForm.Note" maxlength="@TaskItem.MaxNoteLength" rows="3"></textarea></label>
                 @if (taskForm.Original?.AlternateNotes is { Length: > 0 } alternatives)
                 {
                     <details>
@@ -219,11 +225,6 @@
             </form>
         }
 
-        @if (undo is { } deletion)
-        {
-            <div class="message undo"><span role="status">@deletion.Message</span><button class="secondary" @onclick="UndoDelete" disabled="@CannotWrite">Отменить удаление</button></div>
-        }
-
         @if (!settingsOpen && !loading && (workspace.Lists.Length > 0 || workspace.Tasks.Length > 0))
         {
             var tasks = VisibleTasks().ToArray();
@@ -284,5 +285,6 @@
                 }
             }
         }
+        </div>
     </main>
 </div>

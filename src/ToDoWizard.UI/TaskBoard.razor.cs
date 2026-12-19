@@ -383,6 +383,11 @@ public sealed partial class TaskBoard
         focusTarget = "task";
     }
 
+    private void TaskEditorKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") CloseEditors();
+    }
+
     private void ClearEditors()
     {
         listDraft = null;

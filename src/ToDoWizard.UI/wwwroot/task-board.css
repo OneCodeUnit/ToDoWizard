@@ -313,3 +313,5 @@
 
 .task-details .task-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .task-info { flex-shrink: 0; color: var(--muted); }
+
+.task-inline-editor { margin-block: .5rem 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); }
