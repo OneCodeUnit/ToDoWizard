@@ -323,6 +323,29 @@ public sealed partial class TaskBoard
         return ordered.ThenBy(entry => entry.Value.Position).ThenBy(entry => entry.Value.Id);
     }
 
+    private IEnumerable<(string? Label, Versioned<TaskItem>[] Tasks)> TaskGroups(Versioned<TaskItem>[] tasks)
+    {
+        if (IsSearching || showOrphans || listId is not null || overview != TaskOverview.Scheduled || sort != "due")
+        {
+            yield return (null, tasks);
+            yield break;
+        }
+
+        var groups = tasks.GroupBy(entry => calendar.IsOverdue(entry.Value)
+                ? DateOnly.MinValue
+                : entry.Value.Due is { } due ? calendar.DueDate(due) : DateOnly.MaxValue)
+            .OrderBy(group => group.Key);
+        foreach (var group in groups)
+        {
+            var label = group.Key == DateOnly.MinValue ? "Просрочено"
+                : group.Key == DateOnly.MaxValue ? "Без срока"
+                : group.Key == calendar.Today ? "Сегодня"
+                : group.Key == calendar.Today.AddDays(1) ? "Завтра"
+                : group.Key.ToString("d MMMM yyyy", Russian);
+            yield return (label, group.ToArray());
+        }
+    }
+
     private void BeginList(Versioned<TaskList>? original)
     {
         if (CannotWrite)

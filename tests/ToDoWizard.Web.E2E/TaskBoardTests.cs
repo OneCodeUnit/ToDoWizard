@@ -73,6 +73,28 @@ public sealed class TaskBoardTests
     }
 
     [TestMethod]
+    public async Task ScheduledTasksAreGroupedOnlyWhenSortedByDueDate()
+    {
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Планы");
+        var past = DateTime.UtcNow.AddDays(-4).ToString("yyyy-MM-dd");
+        var future = DateTime.UtcNow.AddDays(4).ToString("yyyy-MM-dd");
+        foreach (var (title, date) in new[] { ("Будущая задача", future), ("Просроченная задача", past) })
+        {
+            await page.Button("Новая задача").ClickAsync();
+            await page.GetByLabel("Название задачи").FillAsync(title);
+            await page.GetByLabel("Дата", new() { Exact = true }).FillAsync(date);
+            await page.Button("Сохранить задачу").ClickAsync();
+        }
+        await page.Navigation("Обзоры").Button("В планах", exact: false).ClickAsync();
+        await page.GetByLabel("Порядок").SelectOptionAsync("due");
+        await Expect(page.Heading("Просрочено")).ToBeVisibleAsync();
+        await Expect(page.Locator(".task-group-heading")).ToHaveCountAsync(2);
+        await page.GetByLabel("Порядок").SelectOptionAsync("title");
+        await Expect(page.Locator(".task-group-heading")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
     public async Task MobileLayoutAndKeyboardSubmission()
     {
         await page.SetViewportSizeAsync(390, 844);

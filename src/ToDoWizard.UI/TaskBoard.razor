@@ -248,8 +248,14 @@
             }
             else
             {
+                @foreach (var group in TaskGroups(tasks))
+                {
+                @if (group.Label is not null)
+                {
+                    <h2 class="task-group-heading">@group.Label</h2>
+                }
                 <ul class="task-list">
-                    @foreach (var entry in tasks)
+                    @foreach (var entry in group.Tasks)
                     {
                         var task = entry.Value;
                         <li class="task-row @(task.IsCompleted ? "done" : "")" @key="task.Id">
@@ -274,6 +280,7 @@
                         </li>
                     }
                 </ul>
+                }
             }
         }
     </main>

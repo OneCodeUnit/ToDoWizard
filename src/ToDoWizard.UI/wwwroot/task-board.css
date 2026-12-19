@@ -308,3 +308,5 @@
   .top-bar { flex-wrap: wrap; }
   .top-bar .search-box { order: 3; width: 100%; }
 }
+
+.task-group-heading { margin: 1.2rem 0 .4rem; font-size: 1rem; color: var(--muted); }
