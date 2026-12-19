@@ -46,6 +46,8 @@ public sealed partial class TaskBoard
     private string search = "";
     private string sort = "position";
     private bool settingsOpen;
+    private bool showCompleted;
+    private bool showCompletedInSearch = true;
     private bool mobileNavigationOpen;
     private bool taskEditorExpanded;
     private bool desktopNavigationOpen = true;
@@ -76,7 +78,7 @@ public sealed partial class TaskBoard
     private IEnumerable<Versioned<TaskList>> Lists => workspace.Lists.OrderBy(list => list.Value.Position).ThenBy(list => list.Value.Id);
     private Versioned<TaskList>? SelectedList => workspace.Lists.FirstOrDefault(list => list.Value.Id == listId);
     private int OrphanCount => workspace.Tasks.Count(entry => !HasList(entry.Value.ListId));
-    private string Title => IsSearching ? "Результаты поиска" : showOrphans ? "Без списка" : SelectedList?.Value.Name
+    private string Title => IsSearching ? $"Результаты поиска «{search.Trim()}»" : showOrphans ? "Без списка" : SelectedList?.Value.Name
         ?? Overviews.First(page => page.View == (overview ?? TaskOverview.Today)).Label;
 
     protected override async Task OnInitializedAsync()
@@ -276,6 +278,7 @@ public sealed partial class TaskBoard
     {
         showOrphans = false;
         search = "";
+        showCompleted = false;
         mobileNavigationOpen = false;
         settingsOpen = false;
         ClearEditors();
@@ -310,15 +313,44 @@ public sealed partial class TaskBoard
 
     private bool HasList(Guid id) => listIds.Contains(id);
 
-    private IEnumerable<Versioned<TaskItem>> VisibleTasks()
+    private bool MatchesSearch(TaskItem task)
     {
         var term = search.Trim();
+        return task.Title.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+            task.Note.Contains(term, StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private bool CompletedInContext(TaskItem task)
+    {
+        if (!task.IsCompleted) return false;
+        if (IsSearching) return MatchesSearch(task);
+        if (showOrphans) return !HasList(task.ListId);
+        if (listId is { } list) return task.ListId == list;
+        return overview switch
+        {
+            TaskOverview.Today => task.Due is { } due && calendar.DueDate(due) <= calendar.Today,
+            TaskOverview.Scheduled => task.Due is not null,
+            TaskOverview.All => true,
+            _ => false,
+        };
+    }
+
+    private int CompletedCount => workspace.Tasks.Count(entry => CompletedInContext(entry.Value));
+    private bool CanToggleCompleted => IsSearching || overview != TaskOverview.Completed;
+    private bool CompletedVisible => IsSearching ? showCompletedInSearch : showCompleted;
+    private void ToggleCompletedVisibility()
+    {
+        if (IsSearching) showCompletedInSearch = !showCompletedInSearch;
+        else showCompleted = !showCompleted;
+    }
+
+    private IEnumerable<Versioned<TaskItem>> VisibleTasks()
+    {
         var matching = workspace.Tasks.Where(entry => IsSearching
-            ? entry.Value.Title.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
-              entry.Value.Note.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-            : showOrphans ? !HasList(entry.Value.ListId)
-            : listId is { } list ? entry.Value.ListId == list && !entry.Value.IsCompleted
-            : calendar.Includes(overview ?? TaskOverview.Today, entry.Value));
+            ? MatchesSearch(entry.Value) && (!entry.Value.IsCompleted || showCompletedInSearch)
+            : showOrphans ? !HasList(entry.Value.ListId) && (!entry.Value.IsCompleted || showCompleted)
+            : listId is { } list ? entry.Value.ListId == list && (!entry.Value.IsCompleted || showCompleted)
+            : calendar.Includes(overview ?? TaskOverview.Today, entry.Value) || (showCompleted && CompletedInContext(entry.Value)));
 
         var ordered = sort switch
         {
@@ -334,13 +366,20 @@ public sealed partial class TaskBoard
 
     private IEnumerable<(string? Label, Versioned<TaskItem>[] Tasks)> TaskGroups(Versioned<TaskItem>[] tasks)
     {
-        if (IsSearching || showOrphans || listId is not null || overview != TaskOverview.Scheduled || sort != "due")
+        if (IsSearching)
+        {
+            foreach (var group in tasks.GroupBy(entry => HasList(entry.Value.ListId) ? entry.Value.ListId : Guid.Empty)
+                .OrderBy(group => group.Key == Guid.Empty).ThenBy(group => ListName(group.Key), StringComparer.Create(Russian, true)))
+                yield return (ListName(group.Key), group.ToArray());
+            yield break;
+        }
+        if (showOrphans || listId is not null || overview != TaskOverview.Scheduled || sort != "due")
         {
             yield return (null, tasks);
             yield break;
         }
 
-        var groups = tasks.GroupBy(entry => calendar.IsOverdue(entry.Value)
+        var groups = tasks.GroupBy(entry => calendar.IsOverdue(entry.Value) || (entry.Value.IsCompleted && entry.Value.Due is { } pastDue && calendar.DueDate(pastDue) < calendar.Today)
                 ? DateOnly.MinValue
                 : entry.Value.Due is { } due ? calendar.DueDate(due) : DateOnly.MaxValue)
             .OrderBy(group => group.Key);

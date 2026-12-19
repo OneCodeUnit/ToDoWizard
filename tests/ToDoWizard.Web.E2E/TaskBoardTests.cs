@@ -73,6 +73,35 @@ public sealed class TaskBoardTests
     }
 
     [TestMethod]
+    public async Task SearchGroupsResultsAndCompletedVisibilityIsIndependent()
+    {
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Дом");
+        await page.Button("Новая задача").ClickAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Общее дело дома");
+        await page.Button("Сохранить задачу").ClickAsync();
+        await page.Button("Завершить задачу «Общее дело дома»").ClickAsync();
+        await Expect(page.GetByText("Завершено: 1", new() { Exact = true })).ToBeVisibleAsync();
+        await page.Button("Показать завершённые").ClickAsync();
+        await Expect(page.Button("Вернуть задачу «Общее дело дома»")).ToBeVisibleAsync();
+        await AddListAsync("Работа");
+        await page.Button("Новая задача").ClickAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Рабочее дело");
+        await page.GetByLabel("Заметка").FillAsync("Общее примечание");
+        await page.Button("Сохранить задачу").ClickAsync();
+        await page.GetByLabel("Поиск задач").FillAsync("Общее");
+        await Expect(page.Heading("Результаты поиска «Общее»")).ToBeVisibleAsync();
+        await Expect(page.Locator(".task-group-heading")).ToHaveTextAsync(new[] { "Дом", "Работа" });
+        await page.Button("Скрыть завершённые").ClickAsync();
+        await Expect(page.Button("Вернуть задачу «Общее дело дома»")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".task-group-heading")).ToHaveTextAsync(new[] { "Работа" });
+        await page.Button("Показать завершённые").ClickAsync();
+        await Expect(page.Button("Вернуть задачу «Общее дело дома»")).ToBeVisibleAsync();
+        await page.Button("Очистить поиск").ClickAsync();
+        await Expect(page.Heading("Работа")).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
     public async Task ExpandedEditorPreservesDraftOnMobile()
     {
         await page.SetViewportSizeAsync(390, 844);

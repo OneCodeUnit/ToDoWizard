@@ -89,12 +89,23 @@
         {
             <header class="view-heading">
                 <h1 tabindex="-1" @ref="viewHeading">@Title</h1>
+                @if (IsSearching)
+                {
+                    <button class="secondary" type="button" @onclick="ClearSearch">Очистить поиск</button>
+                }
                 @if (!IsSearching && SelectedList is { } selected)
                 {
                     <button class="icon-button" aria-label="Изменить список" title="Изменить список" @onclick="() => BeginList(selected)"><Glyph Name="more" /></button>
                 }
             </header>
 
+            @if (!loading && CanToggleCompleted && (workspace.Lists.Length > 0 || workspace.Tasks.Length > 0))
+            {
+                <div class="completed-controls">
+                    <span>Завершено: @CompletedCount</span>
+                    <button type="button" class="secondary" aria-pressed="@(CompletedVisible ? "true" : "false")" @onclick="ToggleCompletedVisibility">@(CompletedVisible ? "Скрыть завершённые" : "Показать завершённые")</button>
+                </div>
+            }
             @if (loading)
             {
                 <p class="message" role="status">Загрузка задач…</p>
@@ -279,8 +290,7 @@
                 <section class="empty contextual-empty">
                     @if (IsSearching)
                     {
-                        <h2>Ничего не найдено</h2><p>Попробуйте другой запрос или очистите поиск.</p>
-                        <button class="secondary" type="button" @onclick="ClearSearch">Очистить поиск</button>
+                        <h2>Ничего не найдено</h2><p>@(!showCompletedInSearch && CompletedCount > 0 ? "Покажите завершённые задачи или измените запрос." : "Попробуйте другой запрос или очистите поиск.")</p>
                     }
                     else
                     {
