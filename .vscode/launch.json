@@ -1,0 +1,73 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Web · Debug",
+      "type": "blazorwasm",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/src/ToDoWizard.Web",
+      "projectPath": "${workspaceFolder}/src/ToDoWizard.Web/ToDoWizard.Web.csproj",
+      "url": "http://localhost:5070",
+      "browser": "chrome",
+      "preLaunchTask": "Build Web"
+    },
+    {
+      "name": "API · Debug",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build API",
+      "cwd": "${workspaceFolder}/src/ToDoWizard.Server",
+      "program": "${workspaceFolder}/src/ToDoWizard.Server/bin/Debug/net10.0/ToDoWizard.Server.dll",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:7443"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "Now listening on:\\s+(https://\\S+)",
+        "uriFormat": "%s/health/ready"
+      }
+    },
+    {
+      "name": "Web + API",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Prepare Web + API",
+      "cwd": "${workspaceFolder}/src/ToDoWizard.Server",
+      "program": "${workspaceFolder}/src/ToDoWizard.Server/bin/Debug/net10.0/ToDoWizard.Server.dll",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:7443",
+        "Web__Root": "${workspaceFolder}/src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "Now listening on:\\s+(https://\\S+)"
+      }
+    },
+    {
+      "name": "E2E · Debug Current File",
+      "type": "debugpy",
+      "request": "launch",
+      "preLaunchTask": "Prepare E2E",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "cwd": "${workspaceFolder}/tests/ToDoWizard.Web.E2E",
+      "module": "unittest",
+      "args": ["-v", "${fileBasenameNoExtension}"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Web · Debug (Brave, macOS)",
+      "type": "blazorwasm",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/src/ToDoWizard.Web",
+      "projectPath": "${workspaceFolder}/src/ToDoWizard.Web/ToDoWizard.Web.csproj",
+      "url": "http://localhost:5070",
+      "browser": "chrome",
+      "browserConfig": {
+        "runtimeExecutable": "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+      },
+      "preLaunchTask": "Build Web"
+    }
+  ]
+}

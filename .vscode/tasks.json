@@ -1,0 +1,181 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Web · Watch",
+      "type": "process",
+      "options": { "env": { "BaseIntermediateOutputPath": "obj/" } },
+      "command": "dotnet",
+      "args": ["watch", "--project", "src/ToDoWizard.Web", "run", "--launch-profile", "http"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "PWA · Offline",
+      "dependsOn": "Publish PWA",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "-m", "http.server", "5080", "--protocol", "HTTP/1.1", "--bind", "127.0.0.1",
+        "--directory", "src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Build",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "ToDoWizard.slnx"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Unit Tests",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "ToDoWizard.slnx", "--filter", "FullyQualifiedName!~ToDoWizard.Server.IntegrationTests"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Integration Tests",
+      "dependsOn": "Check Test Database",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "tests/ToDoWizard.Server.IntegrationTests", "-c", "Release"],
+      "group": "test",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "E2E Tests",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Prepare E2E", "Run E2E"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Full Check",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Check Test Database", "Restore", "Build Release", "Test Release",
+        "Publish PWA", "Setup E2E", "Run E2E"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Setup E2E",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Create venv", "Install Playwright", "Install Chromium"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Database Migrate",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/ToDoWizard.Server", "--", "--migrate"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build Web",
+      "hide": true,
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "src/ToDoWizard.Web"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build API",
+      "hide": true,
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "src/ToDoWizard.Server"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Prepare Web + API",
+      "hide": true,
+      "dependsOrder": "sequence",
+      "dependsOn": ["Build API", "Publish PWA"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Check Test Database",
+      "hide": true,
+      "type": "process",
+      "command": "python3",
+      "args": ["-c", "import os, sys; os.getenv('TDW_TEST_POSTGRES', '').strip() or sys.exit('Задайте TDW_TEST_POSTGRES для отдельной тестовой базы PostgreSQL.')"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Restore",
+      "hide": true,
+      "type": "process",
+      "command": "dotnet",
+      "args": ["restore", "ToDoWizard.slnx", "--force-evaluate"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build Release",
+      "hide": true,
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "ToDoWizard.slnx", "-c", "Release"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Test Release",
+      "hide": true,
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "ToDoWizard.slnx", "-c", "Release", "--no-build"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Publish PWA",
+      "hide": true,
+      "type": "process",
+      "command": "dotnet",
+      "args": ["publish", "src/ToDoWizard.Web", "-c", "Release"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Prepare E2E",
+      "hide": true,
+      "dependsOrder": "sequence",
+      "dependsOn": ["Build Release", "Publish PWA"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Create venv",
+      "hide": true,
+      "type": "process",
+      "command": "python3",
+      "args": ["-m", "venv", ".venv"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Install Playwright",
+      "hide": true,
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "pip", "install", "-r", "tests/ToDoWizard.Web.E2E/requirements.txt"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Install Chromium",
+      "hide": true,
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "playwright", "install", "--only-shell", "chromium"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Run E2E",
+      "hide": true,
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "unittest", "discover", "-v", "-s", "tests/ToDoWizard.Web.E2E", "-p", "test_*.py"],
+      "problemMatcher": []
+    }
+  ]
+}
