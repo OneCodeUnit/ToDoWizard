@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
@@ -24,7 +25,11 @@ public sealed partial class TaskBoard
         (RecurrencePreset.Weekdays, "По будням"), (RecurrencePreset.Weekends, "По выходным"),
         (RecurrencePreset.Weekly, "Каждую неделю"), (RecurrencePreset.Monthly, "Каждый месяц"),
     ];
-    private static readonly (int Hour, string Label)[] QuickTimes = [(9, "Утром"), (12, "В полдень"), (15, "Днём"), (18, "Вечером"), (21, "Ночью")];
+    private static readonly string[] DayLabels = ["Утром", "В полдень", "Днём", "Вечером", "Ночью"];
+    private TimeOnly[] dayTimes = [new(9, 0), new(12, 0), new(15, 0), new(18, 0), new(21, 0)];
+    private string[] dayTimeInputs = ["09:00", "12:00", "15:00", "18:00", "21:00"];
+    private string? dayTimeMessage;
+    private IEnumerable<(TimeOnly Time, string Label)> QuickTimes => dayTimes.Zip(DayLabels);
     private static readonly (RecurrenceDays Day, string Label)[] Weekdays =
     [
         (RecurrenceDays.Monday, "Понедельник"),
@@ -46,10 +51,11 @@ public sealed partial class TaskBoard
     private string search = "";
     private string sort = "position";
     private bool settingsOpen;
-    private bool showCompleted;
-    private bool showCompletedInSearch = true;
     private bool mobileNavigationOpen;
     private bool taskEditorExpanded;
+    private bool taskEditorHidden;
+    private bool datePickerOpen;
+    private bool timePickerOpen;
     private bool desktopNavigationOpen = true;
     private bool showOrphans;
     private bool loading = true;
@@ -62,6 +68,9 @@ public sealed partial class TaskBoard
     private ListDraft? listDraft;
     private TaskDraft? taskDraft;
     private (string Message, Func<Task> Restore)? undo;
+    private ElementReference boardElement;
+    private IJSObjectReference? pickerModule;
+    private IJSObjectReference? pickerRegistration;
     private ElementReference taskTitleInput;
     private ElementReference listNameInput;
     private ElementReference viewHeading;
@@ -95,10 +104,26 @@ public sealed partial class TaskBoard
         {
             try
             {
-                desktopNavigationOpen = await JS.InvokeAsync<string?>("localStorage.getItem", "tdw.sidebar") != "closed";
-                StateHasChanged();
+                pickerModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/ToDoWizard.UI/native-picker.js");
+                pickerRegistration = await pickerModule.InvokeAsync<IJSObjectReference>("register", boardElement);
             }
             catch (JSException) { }
+            try
+            {
+                desktopNavigationOpen = await JS.InvokeAsync<string?>("localStorage.getItem", "tdw.sidebar") != "closed";
+                var savedTimes = await JS.InvokeAsync<string?>("localStorage.getItem", "tdw.dayTimes");
+                if (savedTimes is not null)
+                {
+                    var values = JsonSerializer.Deserialize<string[]>(savedTimes);
+                    if (TryParseDayTimes(values, out var parsed))
+                    {
+                        dayTimes = parsed;
+                        dayTimeInputs = values!;
+                    }
+                }
+                StateHasChanged();
+            }
+            catch (Exception exception) when (exception is JSException or JsonException) { }
         }
         var target = focusTarget;
         focusTarget = null;
@@ -110,12 +135,21 @@ public sealed partial class TaskBoard
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         Store.Changed -= OnStoreChanged;
         stopped.Cancel();
         stopped.Dispose();
-        return ValueTask.CompletedTask;
+        try
+        {
+            if (pickerRegistration is not null)
+            {
+                await pickerRegistration.InvokeVoidAsync("dispose");
+                await pickerRegistration.DisposeAsync();
+            }
+            if (pickerModule is not null) await pickerModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
     }
 
     private void UpdateCalendar()
@@ -278,10 +312,8 @@ public sealed partial class TaskBoard
     {
         showOrphans = false;
         search = "";
-        showCompleted = false;
         mobileNavigationOpen = false;
         settingsOpen = false;
-        ClearEditors();
         error = storageAvailable ? null : error;
     }
 
@@ -294,7 +326,6 @@ public sealed partial class TaskBoard
     private void SearchChanged()
     {
         settingsOpen = false;
-        ClearEditors();
     }
 
     private void ShowSettings()
@@ -320,37 +351,13 @@ public sealed partial class TaskBoard
             task.Note.Contains(term, StringComparison.CurrentCultureIgnoreCase);
     }
 
-    private bool CompletedInContext(TaskItem task)
-    {
-        if (!task.IsCompleted) return false;
-        if (IsSearching) return MatchesSearch(task);
-        if (showOrphans) return !HasList(task.ListId);
-        if (listId is { } list) return task.ListId == list;
-        return overview switch
-        {
-            TaskOverview.Today => task.Due is { } due && calendar.DueDate(due) <= calendar.Today,
-            TaskOverview.Scheduled => task.Due is not null,
-            TaskOverview.All => true,
-            _ => false,
-        };
-    }
-
-    private int CompletedCount => workspace.Tasks.Count(entry => CompletedInContext(entry.Value));
-    private bool CanToggleCompleted => IsSearching || overview != TaskOverview.Completed;
-    private bool CompletedVisible => IsSearching ? showCompletedInSearch : showCompleted;
-    private void ToggleCompletedVisibility()
-    {
-        if (IsSearching) showCompletedInSearch = !showCompletedInSearch;
-        else showCompleted = !showCompleted;
-    }
-
     private IEnumerable<Versioned<TaskItem>> VisibleTasks()
     {
         var matching = workspace.Tasks.Where(entry => IsSearching
-            ? MatchesSearch(entry.Value) && (!entry.Value.IsCompleted || showCompletedInSearch)
-            : showOrphans ? !HasList(entry.Value.ListId) && (!entry.Value.IsCompleted || showCompleted)
-            : listId is { } list ? entry.Value.ListId == list && (!entry.Value.IsCompleted || showCompleted)
-            : calendar.Includes(overview ?? TaskOverview.Today, entry.Value) || (showCompleted && CompletedInContext(entry.Value)));
+            ? MatchesSearch(entry.Value)
+            : showOrphans ? !HasList(entry.Value.ListId) && !entry.Value.IsCompleted
+            : listId is { } list ? entry.Value.ListId == list && !entry.Value.IsCompleted
+            : calendar.Includes(overview ?? TaskOverview.Today, entry.Value));
 
         var ordered = sort switch
         {
@@ -366,14 +373,31 @@ public sealed partial class TaskBoard
 
     private IEnumerable<(string? Label, Versioned<TaskItem>[] Tasks)> TaskGroups(Versioned<TaskItem>[] tasks)
     {
-        if (IsSearching)
+        if (IsSearching || (!showOrphans && listId is null && overview == TaskOverview.All))
         {
             foreach (var group in tasks.GroupBy(entry => HasList(entry.Value.ListId) ? entry.Value.ListId : Guid.Empty)
                 .OrderBy(group => group.Key == Guid.Empty).ThenBy(group => ListName(group.Key), StringComparer.Create(Russian, true)))
                 yield return (ListName(group.Key), group.ToArray());
             yield break;
         }
-        if (showOrphans || listId is not null || overview != TaskOverview.Scheduled || sort != "due")
+        if (!showOrphans && listId is null && overview == TaskOverview.Completed)
+        {
+            foreach (var group in tasks.Where(entry => entry.Value.CompletedAt.HasValue)
+                .GroupBy(entry => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(entry.Value.CompletedAt!.Value, zone).DateTime))
+                .OrderByDescending(group => group.Key))
+            {
+                var label = group.Key == calendar.Today ? "Сегодня" : group.Key == calendar.Today.AddDays(-1) ? "Вчера" : group.Key.ToString("d MMMM yyyy", Russian);
+                yield return (label, group.OrderByDescending(entry => entry.Value.CompletedAt).ToArray());
+            }
+            yield break;
+        }
+        if (!showOrphans && listId is null && overview == TaskOverview.Today)
+        {
+            foreach (var group in tasks.GroupBy(entry => TodayPeriod(entry.Value)).OrderBy(group => group.Key))
+                yield return (group.Key == -2 ? "Просрочено" : group.Key == -1 ? "Без времени" : DayLabels[group.Key], group.ToArray());
+            yield break;
+        }
+        if (showOrphans || listId is not null || overview != TaskOverview.Scheduled)
         {
             yield return (null, tasks);
             yield break;
@@ -389,6 +413,7 @@ public sealed partial class TaskBoard
                 : group.Key == DateOnly.MaxValue ? "Без срока"
                 : group.Key == calendar.Today ? "Сегодня"
                 : group.Key == calendar.Today.AddDays(1) ? "Завтра"
+                : group.Key == calendar.Today.AddDays(2) ? "Послезавтра"
                 : group.Key.ToString("d MMMM yyyy", Russian);
             yield return (label, group.ToArray());
         }
@@ -396,14 +421,13 @@ public sealed partial class TaskBoard
 
     private void BeginList(Versioned<TaskList>? original)
     {
-        if (CannotWrite)
+        if (CannotWrite || taskDraft is not null || listDraft is not null)
         {
             return;
         }
 
         settingsOpen = false;
         mobileNavigationOpen = false;
-        taskDraft = null;
         error = null;
         listDraft = new ListDraft(original);
         focusTarget = "list";
@@ -411,12 +435,17 @@ public sealed partial class TaskBoard
 
     private void BeginTask(Versioned<TaskItem>? original)
     {
-        if (CannotWrite)
+        if (original is not null && taskDraft?.Original?.Value.Id == original.Value.Id)
+        {
+            taskEditorHidden = !taskEditorHidden;
+            if (!taskEditorHidden) focusTarget = "task";
+            return;
+        }
+        if (CannotWrite || taskDraft is not null || listDraft is not null)
         {
             return;
         }
 
-        listDraft = null;
         mobileNavigationOpen = false;
         error = null;
         var targetList = original?.Value.ListId ?? listId ?? Lists.FirstOrDefault()?.Value.Id ?? Guid.Empty;
@@ -427,9 +456,45 @@ public sealed partial class TaskBoard
         {
             date = calendar.Today;
         }
+        taskEditorHidden = false;
         taskEditorExpanded = original is not null;
         taskDraft = new TaskDraft(original, targetList, date, time);
         focusTarget = "task";
+    }
+
+    private static bool TryParseDayTimes(string[]? values, out TimeOnly[] times)
+    {
+        times = new TimeOnly[5];
+        if (values is not { Length: 5 }) return false;
+        for (var i = 0; i < times.Length; i++)
+            if (!TimeOnly.TryParse(values[i], CultureInfo.InvariantCulture, DateTimeStyles.None, out times[i]) || (i > 0 && times[i] <= times[i - 1])) return false;
+        return true;
+    }
+
+    private async Task SaveDayTimes()
+    {
+        if (!TryParseDayTimes(dayTimeInputs, out var values))
+        {
+            dayTimeMessage = "Укажите время по возрастанию: утро, полдень, день, вечер, ночь.";
+            return;
+        }
+        try
+        {
+            dayTimeInputs = values.Select(value => value.ToString("HH:mm", CultureInfo.InvariantCulture)).ToArray();
+            await JS.InvokeVoidAsync("localStorage.setItem", "tdw.dayTimes", JsonSerializer.Serialize(dayTimeInputs));
+            dayTimes = values;
+            dayTimeMessage = "Время суток сохранено на этом устройстве.";
+        }
+        catch (JSException) { dayTimeMessage = "Не удалось сохранить время суток."; }
+    }
+
+    private int TodayPeriod(TaskItem task)
+    {
+        if (task.Due is { } due && calendar.DueDate(due) < calendar.Today) return -2;
+        if (task.Due?.Instant is not { } instant) return -1;
+        var time = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime);
+        for (var i = dayTimes.Length - 1; i >= 0; i--) if (time >= dayTimes[i]) return i;
+        return 4;
     }
 
     private DateOnly NextWeekday(DayOfWeek day)
@@ -438,17 +503,19 @@ public sealed partial class TaskBoard
         return calendar.Today.AddDays(delta == 0 ? 7 : delta);
     }
 
-    private void SetDate(DateOnly date) { if (taskDraft is { } draft) { draft.Date = date; DateChanged(); } }
-    private void ClearDate() { if (taskDraft is { } draft) { draft.Date = null; draft.Time = null; } }
+    private void SetDate(DateOnly date) { if (taskDraft is { } draft) { draft.Date = date; DateChanged(); datePickerOpen = false; } }
+    private void ClearDate() { if (taskDraft is { } draft) { draft.Date = null; draft.Time = null; datePickerOpen = false; } }
     private void DateChanged()
     {
         if (taskDraft is not { } draft) return;
         if (draft.Date is null) draft.Time = null;
-        else if (draft.Frequency == RecurrenceFrequency.Weekly && draft.Days == RecurrenceDays.None)
-            draft.SetDay(TaskRecurrence.DayFlag(draft.Date.Value.DayOfWeek), true);
+        else if (draft.Frequency == RecurrenceFrequency.Weekly)
+            draft.UpdateDateDays();
     }
-    private void SetTime(int hour) { if (taskDraft is { Date: not null } draft) draft.Time = new TimeOnly(hour, 0); }
-    private void ClearTime() { if (taskDraft is { } draft) draft.Time = null; }
+    private void SetTime(TimeOnly time) { if (taskDraft is { Date: not null } draft) { draft.Time = time; timePickerOpen = false; } }
+    private void ClearTime() { if (taskDraft is { } draft) { draft.Time = null; timePickerOpen = false; } }
+
+    private void ResumeTaskEditor() { taskEditorHidden = false; focusTarget = "task"; }
 
     private void ToggleTaskEditor() => taskEditorExpanded = !taskEditorExpanded;
 
@@ -462,6 +529,9 @@ public sealed partial class TaskBoard
         listDraft = null;
         taskDraft = null;
         taskEditorExpanded = false;
+        taskEditorHidden = false;
+        datePickerOpen = false;
+        timePickerOpen = false;
     }
 
     private void CloseEditors()
@@ -476,6 +546,7 @@ public sealed partial class TaskBoard
         var list = form.Original?.Value.Edit(form.Name, form.Color, form.Icon)
             ?? TaskList.Create(form.Name, form.Color, form.Icon, workspace.Lists.Select(x => x.Value.Position).DefaultIfEmpty(-1).Max() + 1);
         await Store.SaveListAsync(list, form.Original?.Revision, workspace.ProfileToken);
+        ClearEditors();
         SelectList(list.Id);
         focusTarget = "heading";
         await RequestPersistenceOnce();
@@ -557,6 +628,7 @@ public sealed partial class TaskBoard
         var restored = workspace.IsSyncedProfile ? TaskList.Create(list.Name, list.Color, list.Icon, list.Position) : list;
         await Store.DeleteListAsync(list.Id, entry.Revision, token);
         undo = ("Список удалён.", () => Store.SaveListAsync(restored, profileToken: token));
+        ClearEditors();
         SelectOverview(TaskOverview.All);
         focusTarget = "heading";
     });
@@ -663,8 +735,11 @@ public sealed partial class TaskBoard
             _ => false,
         };
 
+        private bool followDate;
+
         public void ApplyPreset(RecurrencePreset preset)
         {
+            followDate = preset == RecurrencePreset.Weekly;
             Frequency = preset switch
             {
                 RecurrencePreset.Daily => RecurrenceFrequency.Daily,
@@ -682,7 +757,15 @@ public sealed partial class TaskBoard
             };
         }
 
-        public void SetDay(RecurrenceDays day, bool selected) => Days = selected ? Days | day : Days & ~day;
+        public void SetDay(RecurrenceDays day, bool selected)
+        {
+            followDate = false;
+            Days = selected ? Days | day : Days & ~day;
+        }
+        public void UpdateDateDays()
+        {
+            if (Date is { } day && (followDate || Days == RecurrenceDays.None)) Days = TaskRecurrence.DayFlag(day.DayOfWeek);
+        }
 
         public TaskDue? GetDue(TimeZoneInfo zone)
         {

@@ -1,8 +1,12 @@
 @implements IAsyncDisposable
 
-<div class="board @(desktopNavigationOpen ? "" : "desktop-nav-closed")" data-theme="@workspace.Theme">
+<div @ref="boardElement" class="board @(desktopNavigationOpen ? "" : "desktop-nav-closed")" data-theme="@workspace.Theme">
+    @if (mobileNavigationOpen)
+    {
+        <button type="button" class="mobile-nav-backdrop" aria-label="Закрыть боковую панель" @onclick="() => mobileNavigationOpen = false"></button>
+    }
     <aside id="board-navigation" class="board-sidebar @(mobileNavigationOpen ? "mobile-open" : "")" aria-label="Навигация">
-        <div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div>
+        <div class="sidebar-top"><div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div><button type="button" class="icon-button mobile-nav-close" aria-label="Закрыть боковую панель" @onclick="() => mobileNavigationOpen = false">✕</button></div>
 
         <nav class="menu overview-menu" aria-label="Обзоры">
             @foreach (var section in Overviews)
@@ -17,7 +21,7 @@
 
         <div class="sidebar-heading">
             <h2>Мои списки</h2>
-            <button class="icon-button" type="button" aria-label="Новый список" title="Новый список" disabled="@CannotWrite" @onclick="() => BeginList(null)"><Glyph Name="plus" /></button>
+            <button class="icon-button" type="button" aria-label="Новый список" title="Новый список" disabled="@(CannotWrite || taskDraft is not null || listDraft is not null)" @onclick="() => BeginList(null)"><Glyph Name="plus" /></button>
         </div>
         <nav class="menu list-menu" aria-label="Мои списки">
             @foreach (var list in Lists)
@@ -43,15 +47,15 @@
 
     <main class="board-main" style="--view-color: @(SelectedList?.Value.Color ?? (overview switch { TaskOverview.Today => "#0a84ff", TaskOverview.Scheduled => "#ff453a", TaskOverview.Completed => "#82919a", _ => "var(--text)" }))">
         <div class="top-bar">
-            <button type="button" class="secondary desktop-menu-toggle" aria-controls="board-navigation" aria-expanded="@desktopNavigationOpen" @onclick="ToggleDesktopNavigation">☰ Меню</button>
-            <button type="button" class="secondary mobile-menu-toggle" aria-controls="board-navigation" aria-expanded="@mobileNavigationOpen" @onclick="() => mobileNavigationOpen = !mobileNavigationOpen">☰ Меню</button>
+            <button type="button" class="icon-button desktop-menu-toggle" aria-controls="board-navigation" aria-expanded="@(desktopNavigationOpen ? "true" : "false")" aria-label="@(desktopNavigationOpen ? "Скрыть боковую панель" : "Показать боковую панель")" title="@(desktopNavigationOpen ? "Скрыть боковую панель" : "Показать боковую панель")" @onclick="ToggleDesktopNavigation"><Glyph Name="sidebar" /></button>
+            <button type="button" class="icon-button mobile-menu-toggle" aria-controls="board-navigation" aria-expanded="@(mobileNavigationOpen ? "true" : "false")" aria-label="@(mobileNavigationOpen ? "Скрыть боковую панель" : "Показать боковую панель")" title="@(mobileNavigationOpen ? "Скрыть боковую панель" : "Показать боковую панель")" @onclick="() => mobileNavigationOpen = !mobileNavigationOpen"><Glyph Name="sidebar" /></button>
             <label class="search-box">
             <Glyph Name="search" />
             <input type="search" aria-label="Поиск задач" placeholder="Поиск" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" />
         </label>
             @if (!settingsOpen && workspace.Lists.Length > 0 && overview != TaskOverview.Completed)
             {
-                <button type="button" class="primary add-task" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /> Новая задача</button>
+                <button type="button" class="primary add-task" disabled="@(CannotWrite || taskDraft is not null || listDraft is not null)" @onclick="() => BeginTask(null)"><Glyph Name="plus" /> Новая задача</button>
             }
         </div>
         @if (error is not null)
@@ -69,6 +73,7 @@
         @if (settingsOpen)
         {
             <header class="view-heading"><h1 tabindex="-1" @ref="viewHeading">Настройки</h1></header>
+            @if (taskDraft is not null || listDraft is not null) { <p class="message" role="status">Черновик остаётся в открытом приложении до возврата к задачам.</p> }
             <section class="settings-panel" aria-label="Настройки приложения">
                 <label for="board-theme">Тема оформления</label>
                 <select id="board-theme" value="@workspace.Theme" @onchange="ChangeTheme" disabled="@CannotWrite">
@@ -76,6 +81,17 @@
                     <option value="light">Светлая</option>
                     <option value="dark">Тёмная</option>
                 </select>
+                <fieldset class="editor-group day-time-settings">
+                    <legend>Время суток</legend>
+                    <p class="muted">Начало каждого периода используется для группировки задач и быстрого выбора времени. Настройки хранятся на этом устройстве.</p>
+                    @for (var index = 0; index < DayLabels.Length; index++)
+                    {
+                        var position = index;
+                        <label>@DayLabels[position] <input type="time" value="@dayTimeInputs[position]" @onchange="args => dayTimeInputs[position] = args.Value?.ToString() ?? string.Empty" /></label>
+                    }
+                    <button class="secondary" type="button" @onclick="SaveDayTimes">Сохранить время суток</button>
+                    @if (dayTimeMessage is not null) { <p role="status">@dayTimeMessage</p> }
+                </fieldset>
                 <p class="muted">Попросите браузер сохранять данные приложения постоянно, чтобы снизить риск их автоматического удаления.</p>
                 <button class="secondary" type="button" @onclick="RequestPersistence" disabled="@CannotWrite">Запросить постоянное хранение</button>
                 @if (persistenceMessage is not null)
@@ -95,17 +111,10 @@
                 }
                 @if (!IsSearching && SelectedList is { } selected)
                 {
-                    <button class="icon-button" aria-label="Изменить список" title="Изменить список" @onclick="() => BeginList(selected)"><Glyph Name="more" /></button>
+                    <button class="icon-button" aria-label="Изменить список" title="Изменить список" disabled="@(taskDraft is not null || listDraft is not null)" @onclick="() => BeginList(selected)"><Glyph Name="more" /></button>
                 }
             </header>
 
-            @if (!loading && CanToggleCompleted && (workspace.Lists.Length > 0 || workspace.Tasks.Length > 0))
-            {
-                <div class="completed-controls">
-                    <span>Завершено: @CompletedCount</span>
-                    <button type="button" class="secondary" aria-pressed="@(CompletedVisible ? "true" : "false")" @onclick="ToggleCompletedVisibility">@(CompletedVisible ? "Скрыть завершённые" : "Показать завершённые")</button>
-                </div>
-            }
             @if (loading)
             {
                 <p class="message" role="status">Загрузка задач…</p>
@@ -131,7 +140,7 @@
             }
         }
 
-        @if (listDraft is { } listForm)
+        @if (!settingsOpen && listDraft is { } listForm)
         {
             <form class="editor" aria-label="Редактор списка" @onsubmit="SaveList" @onsubmit:preventDefault>
                 <label>Название списка <input @ref="listNameInput" @bind="listForm.Name" required maxlength="@TaskList.MaxNameLength" /></label>
@@ -155,17 +164,22 @@
             <div class="message undo"><span role="status">@deletion.Message</span><button class="secondary" @onclick="UndoDelete" disabled="@CannotWrite">Отменить удаление</button></div>
         }
 
-        <div class="task-list-area @(taskEditorExpanded ? "expanded" : "")">
-        @if (taskDraft is { } taskForm)
+        @if (!settingsOpen && taskEditorHidden && taskDraft is not null)
+        {
+            <div class="message draft-status" role="status"><span>Изменения ожидают сохранения. Другие задачи пока недоступны.</span><button type="button" class="secondary" @onclick="ResumeTaskEditor">Продолжить редактирование</button></div>
+        }
+        <div class="task-list-area @(taskEditorExpanded && !taskEditorHidden ? "expanded" : "")">
+        @if (!settingsOpen && !taskEditorHidden && taskDraft is { } taskForm)
         {
             <form class="editor task-inline-editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault @onkeydown="TaskEditorKeyDown">
                 <h2>@(taskForm.Original is null ? "Новая задача" : "Изменить задачу")</h2>
+                <p class="muted editor-hint">Сохраните или отмените изменения, чтобы редактировать другие задачи.</p>
                 <label>Название задачи <input @ref="taskTitleInput" @bind="taskForm.Title" required maxlength="@TaskItem.MaxTitleLength" /></label>
                 <fieldset class="editor-group due-controls">
                     <legend>Дата и время</legend>
-                    <label>Дата <input type="date" @bind="taskForm.Date" @bind:after="DateChanged" /></label>
-                    <details class="quick-picker">
-                        <summary>Быстрый выбор даты</summary>
+                    <label>Дата <input type="date" data-native-picker @bind="taskForm.Date" @bind:after="DateChanged" /></label>
+                    <details class="quick-picker" open="@datePickerOpen">
+                        <summary @onclick="() => datePickerOpen = !datePickerOpen" @onclick:preventDefault>Быстрый выбор даты</summary>
                         <div class="quick-options" aria-label="Варианты даты">
                             <button type="button" class="secondary" @onclick="() => SetDate(calendar.Today)">Сегодня · @calendar.Today.ToString("d MMM", Russian)</button>
                             <button type="button" class="secondary" @onclick="() => SetDate(calendar.Today.AddDays(1))">Завтра · @calendar.Today.AddDays(1).ToString("d MMM", Russian)</button>
@@ -174,15 +188,15 @@
                             <button type="button" class="secondary" @onclick="ClearDate">Без даты</button>
                         </div>
                     </details>
-                    <label>Время <input type="time" @bind="taskForm.Time" disabled="@(!taskForm.Date.HasValue)" aria-describedby="time-hint" /></label>
+                    <label>Время <input type="time" data-native-picker @bind="taskForm.Time" disabled="@(!taskForm.Date.HasValue)" aria-describedby="time-hint" /></label>
                     @if (!taskForm.Date.HasValue) { <p id="time-hint" class="muted">Чтобы указать время, сначала выберите дату.</p> }
                     else { <span id="time-hint" class="sr-only">Время необязательно.</span> }
-                    <details class="quick-picker">
-                        <summary>Быстрый выбор времени</summary>
+                    <details class="quick-picker" open="@timePickerOpen">
+                        <summary @onclick="() => timePickerOpen = !timePickerOpen" @onclick:preventDefault>Быстрый выбор времени</summary>
                         <div class="quick-options" aria-label="Варианты времени">
-                            @foreach (var (hour, label) in QuickTimes)
+                            @foreach (var (time, label) in QuickTimes)
                             {
-                                <button type="button" class="secondary" disabled="@(!taskForm.Date.HasValue)" @onclick="() => SetTime(hour)">@label · @hour.ToString("00"):00</button>
+                                <button type="button" class="secondary" disabled="@(!taskForm.Date.HasValue)" @onclick="() => SetTime(time)">@label · @time.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)</button>
                             }
                             <button type="button" class="secondary" @onclick="ClearTime">Без времени</button>
                         </div>
@@ -251,7 +265,7 @@
                     {
                         <div class="field-row">
                             <label>Интервал повторения <input type="number" @bind="taskForm.Interval" min="1" max="@TaskRecurrence.MaxInterval" required /></label>
-                            <label>Повторять до <input type="date" @bind="taskForm.EndDate" /></label>
+                            <label>Повторять до <input type="date" data-native-picker @bind="taskForm.EndDate" /></label>
                         </div>
                         @if (taskForm.Frequency == RecurrenceFrequency.Weekly)
                         {
@@ -285,12 +299,12 @@
         @if (!settingsOpen && !loading && (workspace.Lists.Length > 0 || workspace.Tasks.Length > 0))
         {
             var tasks = VisibleTasks().ToArray();
-            @if (tasks.Length == 0)
+            @if (tasks.Length == 0 && taskDraft is null && listDraft is null)
             {
                 <section class="empty contextual-empty">
                     @if (IsSearching)
                     {
-                        <h2>Ничего не найдено</h2><p>@(!showCompletedInSearch && CompletedCount > 0 ? "Покажите завершённые задачи или измените запрос." : "Попробуйте другой запрос или очистите поиск.")</p>
+                        <h2>Ничего не найдено</h2><p>Попробуйте другой запрос или очистите поиск.</p>
                     }
                     else
                     {
@@ -298,33 +312,33 @@
                         @if (workspace.Lists.Length > 0 && overview != TaskOverview.Completed && taskDraft is null && listDraft is null)
                         {
                             <p>Добавьте задачу, чтобы начать.</p>
-                            <button class="primary" type="button" disabled="@CannotWrite" @onclick="() => BeginTask(null)">Создать задачу</button>
+                            <button class="primary" type="button" disabled="@(CannotWrite || taskDraft is not null || listDraft is not null)" @onclick="() => BeginTask(null)">Создать задачу</button>
                         }
                     }
                 </section>
             }
-            else
+            else if (tasks.Length > 0)
             {
                 @foreach (var group in TaskGroups(tasks))
                 {
                 @if (group.Label is not null)
                 {
-                    <h2 class="task-group-heading">@group.Label</h2>
+                    <h2 class="task-group-heading @(!IsSearching && overview == TaskOverview.Scheduled ? "scheduled-group" : "")">@group.Label</h2>
                 }
                 <ul class="task-list">
                     @foreach (var entry in group.Tasks)
                     {
                         var task = entry.Value;
                         <li class="task-row @(task.IsCompleted ? "done" : "")" @key="task.Id">
-                            <button class="complete" type="button" aria-label="@(task.IsCompleted ? $"Вернуть задачу «{task.Title}»" : $"Завершить задачу «{task.Title}»")" disabled="@CannotWrite"
+                            <button class="complete" type="button" aria-label="@(task.IsCompleted ? $"Вернуть задачу «{task.Title}»" : $"Завершить задачу «{task.Title}»")" disabled="@(CannotWrite || taskDraft is not null || listDraft is not null)"
                                     @onclick="() => ToggleCompleted(entry)">
                                 @if (task.IsCompleted) { <Glyph Name="check" /> }
                             </button>
-                            <button class="task-details" type="button" @onclick="() => BeginTask(entry)">
+                            <button class="task-details" type="button" disabled="@(taskDraft is not null || listDraft is not null)" @onclick="() => BeginTask(entry)">
                                 <span class="task-title">@task.Title</span>
                                 @if (task.Note.Length > 0) { <span class="task-note">@task.Note</span> }
                                 <span class="task-meta">
-                                    @if (listId is null || IsSearching) { <span>@ListName(task.ListId)</span> }
+                                    @if (listId is null && !IsSearching && overview != TaskOverview.All) { <span>@ListName(task.ListId)</span> }
                                     @if (task.Due is { } due)
                                     {
                                         <time datetime="@DueIso(due)" title="@FormatDue(due)" aria-label="@FormatDue(due)" class="@(calendar.IsOverdue(task) ? "overdue" : null)">@FormatRelativeDue(due)</time>
@@ -333,7 +347,7 @@
                                     @if (task.CompletedAt is { } completed) { <span>Завершено @FormatInstant(completed)</span> }
                                 </span>
                             </button>
-                            <button class="icon-button task-info" type="button" aria-label="Сведения о задаче «@task.Title»" title="Сведения о задаче" @onclick="() => BeginTask(entry)"><Glyph Name="info" /></button>
+                            <button class="icon-button task-info" type="button" aria-label="Сведения о задаче «@task.Title»" title="Сведения о задаче" aria-expanded="@(taskDraft?.Original?.Value.Id == task.Id && !taskEditorHidden ? "true" : "false")" disabled="@(listDraft is not null || (taskDraft is not null && taskDraft.Original?.Value.Id != task.Id))" @onclick="() => BeginTask(entry)"><Glyph Name="info" /></button>
                             @if (task.IsImportant) { <span class="importance" title="Важная задача"><Glyph Name="star" /><span class="sr-only">Важная задача</span></span> }
                         </li>
                     }
