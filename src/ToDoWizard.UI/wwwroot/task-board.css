@@ -315,3 +315,7 @@
 .task-info { flex-shrink: 0; color: var(--muted); }
 
 .task-inline-editor { margin-block: .5rem 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); }
+
+.due-controls { display: grid; gap: .5rem; }
+.quick-picker summary { cursor: pointer; color: var(--accent); }
+.quick-options { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .6rem; }

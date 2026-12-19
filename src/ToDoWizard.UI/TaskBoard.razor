@@ -149,10 +149,35 @@
         {
             <form class="editor task-inline-editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault @onkeydown="TaskEditorKeyDown">
                 <label>Название задачи <input @ref="taskTitleInput" @bind="taskForm.Title" required maxlength="@TaskItem.MaxTitleLength" /></label>
-                <label>Дата <input type="date" @bind="taskForm.Date" /></label>
+                <div class="due-controls">
+                    <label>Дата <input type="date" @bind="taskForm.Date" @bind:after="DateChanged" /></label>
+                    <details class="quick-picker">
+                        <summary>Быстрый выбор даты</summary>
+                        <div class="quick-options" aria-label="Варианты даты">
+                            <button type="button" class="secondary" @onclick="() => SetDate(calendar.Today)">Сегодня · @calendar.Today.ToString("d MMM", Russian)</button>
+                            <button type="button" class="secondary" @onclick="() => SetDate(calendar.Today.AddDays(1))">Завтра · @calendar.Today.AddDays(1).ToString("d MMM", Russian)</button>
+                            <button type="button" class="secondary" @onclick="() => SetDate(NextWeekday(DayOfWeek.Saturday))">Следующие выходные · @NextWeekday(DayOfWeek.Saturday).ToString("d MMM", Russian)</button>
+                            <button type="button" class="secondary" @onclick="() => SetDate(NextWeekday(DayOfWeek.Monday))">На следующей неделе · @NextWeekday(DayOfWeek.Monday).ToString("d MMM", Russian)</button>
+                            <button type="button" class="secondary" @onclick="ClearDate">Без даты</button>
+                        </div>
+                    </details>
+                    <label>Время <input type="time" @bind="taskForm.Time" disabled="@(!taskForm.Date.HasValue)" aria-describedby="time-hint" /></label>
+                    @if (!taskForm.Date.HasValue) { <p id="time-hint" class="muted">Чтобы указать время, сначала выберите дату.</p> }
+                    else { <span id="time-hint" class="sr-only">Время необязательно.</span> }
+                    <details class="quick-picker">
+                        <summary>Быстрый выбор времени</summary>
+                        <div class="quick-options" aria-label="Варианты времени">
+                            @foreach (var (hour, label) in QuickTimes)
+                            {
+                                <button type="button" class="secondary" disabled="@(!taskForm.Date.HasValue)" @onclick="() => SetTime(hour)">@label · @hour.ToString("00"):00</button>
+                            }
+                            <button type="button" class="secondary" @onclick="ClearTime">Без времени</button>
+                        </div>
+                    </details>
+                </div>
                 <label>Заметка <textarea @bind="taskForm.Note" maxlength="@TaskItem.MaxNoteLength" rows="2"></textarea></label>
                 <details class="task-extra" open="@(taskForm.Original is not null)">
-                    <summary>Дополнительно <span class="muted">Список, заметка, время и повторение</span></summary>
+                    <summary>Дополнительно <span class="muted">Список, важность и повторение</span></summary>
                 @if (taskForm.Original?.AlternateNotes is { Length: > 0 } alternatives)
                 {
                     <details>
@@ -175,7 +200,6 @@
                             <option value="@list.Value.Id">@list.Value.Name</option>
                         }
                     </select></label>
-                    <label>Время <input type="time" @bind="taskForm.Time" /></label>
                 </div>
                 <label class="checkbox-field"><input type="checkbox" @bind="taskForm.Important" /> Важная задача</label>
                 @if (taskForm.HasRecurrence && taskForm.CanChangeSeries)

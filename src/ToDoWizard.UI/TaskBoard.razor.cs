@@ -17,6 +17,7 @@ public sealed partial class TaskBoard
         (TaskOverview.All, "Все задачи", "list"),
         (TaskOverview.Completed, "Завершено", "check"),
     ];
+    private static readonly (int Hour, string Label)[] QuickTimes = [(9, "Утром"), (12, "В полдень"), (15, "Днём"), (18, "Вечером"), (21, "Ночью")];
     private static readonly (RecurrenceDays Day, string Label)[] Weekdays =
     [
         (RecurrenceDays.Monday, "Понедельник"),
@@ -382,6 +383,18 @@ public sealed partial class TaskBoard
         taskDraft = new TaskDraft(original, targetList, date, time);
         focusTarget = "task";
     }
+
+    private DateOnly NextWeekday(DayOfWeek day)
+    {
+        var delta = ((int)day - (int)calendar.Today.DayOfWeek + 7) % 7;
+        return calendar.Today.AddDays(delta == 0 ? 7 : delta);
+    }
+
+    private void SetDate(DateOnly date) { if (taskDraft is { } draft) draft.Date = date; }
+    private void ClearDate() { if (taskDraft is { } draft) { draft.Date = null; draft.Time = null; } }
+    private void DateChanged() { if (taskDraft is { Date: null } draft) draft.Time = null; }
+    private void SetTime(int hour) { if (taskDraft is { Date: not null } draft) draft.Time = new TimeOnly(hour, 0); }
+    private void ClearTime() { if (taskDraft is { } draft) draft.Time = null; }
 
     private void TaskEditorKeyDown(KeyboardEventArgs args)
     {

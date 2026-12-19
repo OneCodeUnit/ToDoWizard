@@ -73,6 +73,30 @@ public sealed class TaskBoardTests
     }
 
     [TestMethod]
+    public async Task QuickDateAndTimeChoicesCanBeCleared()
+    {
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Сроки");
+        await page.Button("Новая задача").ClickAsync();
+        var date = page.GetByLabel("Дата", new() { Exact = true });
+        var time = page.GetByLabel("Время", new() { Exact = true });
+        await Expect(time).ToBeDisabledAsync();
+        await page.GetByText("Быстрый выбор даты", new() { Exact = true }).ClickAsync();
+        await page.Button("Завтра ·", exact: false).ClickAsync();
+        var tomorrow = await page.EvaluateAsync<string>("""
+            () => { const d = new Date(); d.setDate(d.getDate() + 1); return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
+            """);
+        await Expect(date).ToHaveValueAsync(tomorrow);
+        await page.GetByText("Быстрый выбор времени", new() { Exact = true }).ClickAsync();
+        await page.Button("Вечером · 18:00").ClickAsync();
+        await Expect(time).ToHaveValueAsync("18:00");
+        await page.Button("Без даты").ClickAsync();
+        await Expect(date).ToHaveValueAsync("");
+        await Expect(time).ToHaveValueAsync("");
+        await Expect(time).ToBeDisabledAsync();
+    }
+
+    [TestMethod]
     public async Task InlineCreationSupportsEnterAndEscape()
     {
         await page.GotoAsync(await TestHosts.DevUrlAsync());
