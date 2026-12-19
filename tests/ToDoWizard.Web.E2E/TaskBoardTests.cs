@@ -1,0 +1,155 @@
+using Microsoft.Playwright;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Microsoft.Playwright.Assertions;
+
+namespace ToDoWizard.Web.E2E;
+
+[TestClass, TestCategory("Browser")]
+public sealed class TaskBoardTests
+{
+    private IBrowser? browser;
+    private IPage page = null!;
+
+    [TestInitialize]
+    public async Task StartBrowserAsync()
+    {
+        browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        page = await browser.NewPageAsync(new() { TimezoneId = "Europe/Moscow", ReducedMotion = ReducedMotion.Reduce });
+    }
+
+    [TestCleanup]
+    public async Task CloseBrowserAsync()
+    {
+        if (browser is not null) await browser.DisposeAsync();
+    }
+
+    [TestMethod]
+    public async Task TaskWorkflowOnDesktop()
+    {
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Дом");
+        await AddListAsync("Работа");
+
+        await page.Button("Новая задача").ClickAsync();
+        await Expect(page.GetByLabel("Название задачи")).ToBeFocusedAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Купить книги");
+        await page.GetByLabel("Заметка").FillAsync("Проверить каталог");
+        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2026-11-30");
+        await page.GetByLabel("Время", new() { Exact = true }).FillAsync("08:30");
+        await page.Checkbox("Важная задача").CheckAsync();
+        await page.Button("Сохранить задачу").ClickAsync();
+        var title = page.GetByText("Купить книги", new() { Exact = true });
+        await Expect(title).ToBeVisibleAsync();
+        await Expect(page.GetByText("08:30")).ToBeVisibleAsync();
+
+        var details = page.Button("Купить книги", exact: false).Filter(new() { HasText = "Проверить каталог" });
+        await details.ClickAsync();
+        await page.GetByLabel("Список", new() { Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "Дом" });
+        await page.Button("Сохранить задачу").ClickAsync();
+        await Expect(title).ToHaveCountAsync(0);
+        await page.GetByLabel("Поиск задач").FillAsync("каталог");
+        await Expect(title).ToBeVisibleAsync();
+        await page.Button("Завершить задачу «Купить книги»").ClickAsync();
+        await page.Navigation("Обзоры").Button("Завершено", exact: false).ClickAsync();
+        await Expect(title).ToBeVisibleAsync();
+        await page.Button("Вернуть задачу «Купить книги»").ClickAsync();
+        await Expect(title).ToHaveCountAsync(0);
+
+        await page.GetByLabel("Поиск задач").FillAsync("книги");
+        await details.ClickAsync();
+        await page.Button("Удалить задачу").ClickAsync();
+        await Expect(title).ToHaveCountAsync(0);
+        await page.Button("Отменить удаление").ClickAsync();
+        await Expect(title).ToBeVisibleAsync();
+
+        await page.Button("Настройки").ClickAsync();
+        await page.GetByLabel("Тема оформления").SelectOptionAsync("dark");
+        await Expect(page.Locator(".board")).ToHaveAttributeAsync("data-theme", "dark");
+        await page.ReloadAsync();
+        await Expect(page.Locator(".board")).ToHaveAttributeAsync("data-theme", "dark");
+        await page.Navigation("Мои списки").Button("Дом", exact: false).ClickAsync();
+        await Expect(title).ToBeVisibleAsync();
+    }
+
+    [TestMethod]
+    public async Task MobileLayoutAndKeyboardSubmission()
+    {
+        await page.SetViewportSizeAsync(390, 844);
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await page.Button("Создать список").ClickAsync();
+        var field = page.GetByLabel("Название списка");
+        await Expect(field).ToBeFocusedAsync();
+        await field.FillAsync("Учёба");
+        await field.PressAsync("Enter");
+        await Expect(page.Heading("Учёба")).ToBeFocusedAsync();
+        await page.Button("Новая задача").ClickAsync();
+        await Expect(page.GetByLabel("Название задачи")).ToBeFocusedAsync();
+        await AssertMobileWidthAsync();
+    }
+
+    [TestMethod]
+    public async Task CompletingAWeeklyTaskRollsBackIfWritingTheSuccessorFails()
+    {
+        await page.SetViewportSizeAsync(390, 844);
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Повторения");
+        await page.Button("Новая задача").ClickAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Полить растения");
+        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-01-31");
+        await page.GetByLabel("Повторение", new() { Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "По неделям" });
+        await page.Checkbox("Понедельник").CheckAsync();
+        await page.Checkbox("Среда").CheckAsync();
+        await page.GetByLabel("Интервал повторения").FillAsync("2");
+        await page.GetByLabel("Повторять до").FillAsync("2028-02-02");
+        await AssertMobileWidthAsync();
+        await page.Button("Сохранить задачу").ClickAsync();
+        var task = page.Locator(".task-details").Filter(new() { HasText = "Полить растения" });
+        await Expect(task.Locator("time")).ToHaveAttributeAsync("datetime", "2028-01-31");
+        await page.EvaluateAsync("""
+            () => {
+                const add = IDBObjectStore.prototype.add;
+                IDBObjectStore.prototype.add = function(value) {
+                    if (this.name === 'outbox' && value?.after?.predecessorId) {
+                        throw new DOMException('Test quota error', 'QuotaExceededError');
+                    }
+                    return add.apply(this, arguments);
+                };
+                window.restoreAdd = () => { IDBObjectStore.prototype.add = add; };
+            }
+            """);
+        var complete = page.Button("Завершить задачу «Полить растения»");
+        await complete.ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("Недостаточно места. Изменение не сохранено.");
+        await Expect(task).ToHaveCountAsync(1);
+        await Expect(task.Locator("time")).ToHaveAttributeAsync("datetime", "2028-01-31");
+        await page.EvaluateAsync("() => window.restoreAdd()");
+        await complete.ClickAsync();
+        await Expect(task.Locator("time")).ToHaveAttributeAsync("datetime", "2028-02-02");
+        await Expect(task).ToHaveCountAsync(1);
+        await task.ClickAsync();
+        await page.Checkbox("Изменить этот и следующие экземпляры").CheckAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Полить растения в кабинете");
+        await page.Checkbox("Пятница").CheckAsync();
+        await page.GetByLabel("Повторять до").FillAsync("2028-02-04");
+        await page.Button("Сохранить задачу").ClickAsync();
+        var revised = page.Button("Завершить задачу «Полить растения в кабинете»");
+        await revised.ClickAsync();
+        await Expect(task.Locator("time")).ToHaveAttributeAsync("datetime", "2028-02-04");
+        await Expect(task).ToContainTextAsync("Полить растения в кабинете");
+        await revised.ClickAsync();
+        await Expect(task).ToHaveCountAsync(0);
+    }
+
+    private async Task AddListAsync(string name)
+    {
+        await page.Button("Новый список").ClickAsync();
+        var field = page.GetByLabel("Название списка");
+        await Expect(field).ToBeFocusedAsync();
+        await field.FillAsync(name);
+        await page.Button("Сохранить список").ClickAsync();
+        await Expect(page.Heading(name)).ToBeVisibleAsync();
+    }
+
+    private async Task AssertMobileWidthAsync() => CollectionAssert.AreEqual(new[] { 390, 390 },
+        await page.EvaluateAsync<int[]>("[document.documentElement.clientWidth, document.documentElement.scrollWidth]"));
+}

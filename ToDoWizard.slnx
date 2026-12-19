@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ToDoWizard.Server.IntegrationTests/ToDoWizard.Server.IntegrationTests.csproj" />
+    <Project Path="tests/ToDoWizard.Web.E2E/ToDoWizard.Web.E2E.csproj" />
   </Folder>
   <Project Path="src/ToDoWizard.Application/ToDoWizard.Application.csproj" />
   <Project Path="src/ToDoWizard.Cryptography/ToDoWizard.Cryptography.csproj" />

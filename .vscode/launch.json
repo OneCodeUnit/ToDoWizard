@@ -46,17 +46,6 @@
       }
     },
     {
-      "name": "E2E · Debug Current File",
-      "type": "debugpy",
-      "request": "launch",
-      "preLaunchTask": "Prepare E2E",
-      "python": "${workspaceFolder}/.venv/bin/python",
-      "cwd": "${workspaceFolder}/tests/ToDoWizard.Web.E2E",
-      "module": "unittest",
-      "args": ["-v", "${fileBasenameNoExtension}"],
-      "console": "integratedTerminal"
-    },
-    {
       "name": "Web · Debug (Brave, macOS)",
       "type": "blazorwasm",
       "request": "launch",

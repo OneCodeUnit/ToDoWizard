@@ -1,7 +1,5 @@
 {
   "recommendations": [
-    "ms-dotnettools.csdevkit",
-    "ms-python.python",
-    "ms-python.debugpy"
+    "ms-dotnettools.csdevkit"
   ]
 }

@@ -1,22 +1,27 @@
-import json
-from contextlib import closing
+using System.Text.Json;
+using Microsoft.Playwright;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-from playwright.sync_api import sync_playwright
+namespace ToDoWizard.Web.E2E;
 
-from test_web import ROOT, WebServerTest
-
-
-VECTOR = ROOT / "tests/ToDoWizard.Cryptography.Tests/TestData/operation-crypto-v1.json"
-
-
-class WebCryptoTests(WebServerTest):
-    def test_web_crypto_matches_native_vector_and_rejects_tampering(self):
-        vector = json.loads(VECTOR.read_text(encoding="utf-8"))
-        with sync_playwright() as playwright, closing(playwright.chromium.launch()) as browser:
-            page = browser.new_page()
-            page.route("**/crypto-test", lambda route: route.fulfill(content_type="text/html", body="<title>Crypto test</title>"))
-            page.goto(f"{self.base_url}/crypto-test")
-            results = page.evaluate("""async (vector) => {
+[TestClass, TestCategory("Browser")]
+public sealed class WebCryptoTests
+{
+    [TestMethod]
+    public async Task WebCryptoMatchesNativeVectorAndRejectsTampering()
+    {
+        var path = Path.Combine(TestHosts.Repository, "tests/ToDoWizard.Cryptography.Tests/TestData/operation-crypto-v1.json");
+        using var vector = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        await using var browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        var page = await browser.NewPageAsync();
+        await page.RouteAsync("**/crypto-test", route => route.FulfillAsync(new()
+        {
+            ContentType = "text/html",
+            Body = "<title>Crypto test</title>",
+        }));
+        await page.GotoAsync($"{await TestHosts.DevUrlAsync()}/crypto-test");
+        var results = await page.EvaluateAsync<JsonElement>("""
+            async (vector) => {
                 const { sealOperation, openOperation } = await import('/_content/ToDoWizard.Infrastructure.Browser/operation-crypto.js');
                 const bytes = (value) => Uint8Array.from(value.match(/../g), (pair) => Number.parseInt(pair, 16));
                 const hex = (value) => [...value].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -41,11 +46,14 @@ class WebCryptoTests(WebServerTest):
                     rejectsCiphertext: await openOperation(bytes(vector.root), salt, info, nonce, aad, badCiphertext) === null,
                     rejectsKey: await openOperation(badKey, salt, info, nonce, aad, encrypted) === null,
                 };
-            }""", vector)
+            }
+            """, vector.RootElement);
 
-        self.assertEqual(vector["ciphertext"], results["ciphertext"])
-        self.assertEqual(vector["plaintext"], results["plaintext"])
-        self.assertTrue(results["erased"])
-        self.assertTrue(results["rejectsAad"])
-        self.assertTrue(results["rejectsCiphertext"])
-        self.assertTrue(results["rejectsKey"])
+        Assert.AreEqual(vector.RootElement.GetProperty("ciphertext").GetString(), results.GetProperty("ciphertext").GetString());
+        Assert.AreEqual(vector.RootElement.GetProperty("plaintext").GetString(), results.GetProperty("plaintext").GetString());
+        Assert.IsTrue(results.GetProperty("erased").GetBoolean());
+        Assert.IsTrue(results.GetProperty("rejectsAad").GetBoolean());
+        Assert.IsTrue(results.GetProperty("rejectsCiphertext").GetBoolean());
+        Assert.IsTrue(results.GetProperty("rejectsKey").GetBoolean());
+    }
+}

@@ -11,12 +11,13 @@
     },
     {
       "label": "PWA · Offline",
-      "dependsOn": "Publish PWA",
+      "dependsOn": ["Publish PWA", "Build API"],
       "type": "process",
-      "command": "python3",
+      "command": "dotnet",
       "args": [
-        "-m", "http.server", "5080", "--protocol", "HTTP/1.1", "--bind", "127.0.0.1",
-        "--directory", "src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
+        "run", "--project", "src/ToDoWizard.Server", "--no-build", "--no-launch-profile",
+        "--", "--urls", "http://127.0.0.1:5080", "--Web:Root",
+        "${workspaceFolder}/src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
       ],
       "problemMatcher": []
     },
@@ -32,7 +33,7 @@
       "label": "Unit Tests",
       "type": "process",
       "command": "dotnet",
-      "args": ["test", "ToDoWizard.slnx", "--filter", "FullyQualifiedName!~ToDoWizard.Server.IntegrationTests"],
+      "args": ["test", "ToDoWizard.slnx", "--filter", "FullyQualifiedName!~ToDoWizard.Server.IntegrationTests&TestCategory!=Browser"],
       "group": { "kind": "test", "isDefault": true },
       "problemMatcher": "$msCompile"
     },
@@ -56,7 +57,7 @@
       "label": "Full Check",
       "dependsOrder": "sequence",
       "dependsOn": [
-        "Check Test Database", "Restore", "Build Release", "Test Release",
+        "Restore", "Build Release", "Check Test Database", "Test Release",
         "Publish PWA", "Setup E2E", "Run E2E"
       ],
       "group": "test",
@@ -65,7 +66,7 @@
     {
       "label": "Setup E2E",
       "dependsOrder": "sequence",
-      "dependsOn": ["Create venv", "Install Playwright", "Install Chromium"],
+      "dependsOn": ["Build E2E", "Install Chromium"],
       "problemMatcher": []
     },
     {
@@ -101,9 +102,10 @@
     {
       "label": "Check Test Database",
       "hide": true,
+      "dependsOn": "Build E2E",
       "type": "process",
-      "command": "python3",
-      "args": ["-c", "import os, sys; os.getenv('TDW_TEST_POSTGRES', '').strip() or sys.exit('Задайте TDW_TEST_POSTGRES для отдельной тестовой базы PostgreSQL.')"],
+      "command": "dotnet",
+      "args": ["run", "--project", "tests/ToDoWizard.Web.E2E", "-c", "Release", "--no-build", "--", "check-database"],
       "problemMatcher": []
     },
     {
@@ -127,7 +129,7 @@
       "hide": true,
       "type": "process",
       "command": "dotnet",
-      "args": ["test", "ToDoWizard.slnx", "-c", "Release", "--no-build"],
+      "args": ["test", "ToDoWizard.slnx", "-c", "Release", "--no-build", "--filter", "TestCategory!=Browser"],
       "problemMatcher": "$msCompile"
     },
     {
@@ -146,36 +148,28 @@
       "problemMatcher": []
     },
     {
-      "label": "Create venv",
+      "label": "Build E2E",
       "hide": true,
       "type": "process",
-      "command": "python3",
-      "args": ["-m", "venv", ".venv"],
-      "problemMatcher": []
-    },
-    {
-      "label": "Install Playwright",
-      "hide": true,
-      "type": "process",
-      "command": "${workspaceFolder}/.venv/bin/python",
-      "args": ["-m", "pip", "install", "-r", "tests/ToDoWizard.Web.E2E/requirements.txt"],
-      "problemMatcher": []
+      "command": "dotnet",
+      "args": ["build", "tests/ToDoWizard.Web.E2E", "-c", "Release"],
+      "problemMatcher": "$msCompile"
     },
     {
       "label": "Install Chromium",
       "hide": true,
       "type": "process",
-      "command": "${workspaceFolder}/.venv/bin/python",
-      "args": ["-m", "playwright", "install", "--only-shell", "chromium"],
+      "command": "dotnet",
+      "args": ["run", "--project", "tests/ToDoWizard.Web.E2E", "-c", "Release", "--no-build", "--", "install", "--only-shell", "chromium"],
       "problemMatcher": []
     },
     {
       "label": "Run E2E",
       "hide": true,
       "type": "process",
-      "command": "${workspaceFolder}/.venv/bin/python",
-      "args": ["-m", "unittest", "discover", "-v", "-s", "tests/ToDoWizard.Web.E2E", "-p", "test_*.py"],
-      "problemMatcher": []
+      "command": "dotnet",
+      "args": ["test", "tests/ToDoWizard.Web.E2E", "-c", "Release", "--no-build"],
+      "problemMatcher": "$msCompile"
     }
   ]
 }

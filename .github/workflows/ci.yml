@@ -39,15 +39,12 @@ jobs:
         env:
           TDW_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=todowizard_test;Username=postgres;Password=todowizard-ci
           TDW_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: dotnet test ToDoWizard.slnx --configuration Release --no-build
+        run: dotnet test ToDoWizard.slnx --configuration Release --no-build --filter 'TestCategory!=Browser'
       - name: Publish PWA
         run: dotnet publish src/ToDoWizard.Web --configuration Release --no-restore
       - name: Install browser tests
-        run: |
-          python3 -m venv "$RUNNER_TEMP/todowizard-web-tests"
-          "$RUNNER_TEMP/todowizard-web-tests/bin/python" -m pip install -r tests/ToDoWizard.Web.E2E/requirements.txt
-          "$RUNNER_TEMP/todowizard-web-tests/bin/python" -m playwright install --with-deps --only-shell chromium
+        run: dotnet run --project tests/ToDoWizard.Web.E2E --configuration Release --no-build -- install --with-deps --only-shell chromium
       - name: Web tests
         env:
           TDW_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=todowizard_test;Username=postgres;Password=todowizard-ci
-        run: '"$RUNNER_TEMP/todowizard-web-tests/bin/python" -m unittest discover -s tests/ToDoWizard.Web.E2E -p "test_*.py"'
+        run: dotnet test tests/ToDoWizard.Web.E2E --configuration Release --no-build

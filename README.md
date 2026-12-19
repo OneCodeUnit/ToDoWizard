@@ -24,7 +24,8 @@ dotnet run --project src/ToDoWizard.Web --no-restore
 | Web · Debug | Blazor WebAssembly с отладкой C# в Chrome на `http://localhost:5070`. Для Brave на macOS выберите вариант **Web · Debug (Brave, macOS)**. |
 | API · Debug | Сервер с отладчиком C# и проверкой готовности на `https://localhost:7443/health/ready`. |
 | Web + API | Сервер с отладчиком C# раздаёт опубликованный клиент на `https://localhost:7443`. Для проверки входа и синхронизации используйте этот профиль. После правок клиента перезапустите его. |
-| E2E · Debug Current File | Откройте файл `test_*.py` из `tests/ToDoWizard.Web.E2E`. После сборки и публикации запустятся тесты этого файла с отладчиком Python. |
+
+После подготовки опубликованной PWA и установки Chromium браузерные тесты можно запускать и отлаживать через раздел **Testing** в VS Code. Сценарии используют Release-сборки приложения.
 
 Через **Terminal → Run Task** доступны следующие команды.
 
@@ -32,23 +33,24 @@ dotnet run --project src/ToDoWizard.Web --no-restore
 |---|---|
 | Build | Собрать решение в Debug (`Ctrl+Shift+B`, на macOS `⌘⇧B`). |
 | Web · Watch | Запустить клиент с Hot Reload на порту 5070. Перед запуском Web · Debug остановите задачу через `Ctrl+C`. |
-| PWA · Offline | Опубликовать клиент и запустить сайт на `http://127.0.0.1:5080` с Python 3.11+. |
+| PWA · Offline | Опубликовать клиент и запустить сайт на `http://127.0.0.1:5080` через ASP.NET Core. |
 | Database Migrate | Применить миграции к базе разработки перед первым запуском API и после изменений схемы. |
 | Unit Tests | Проверить доменную логику, криптографию и синхронизацию без БД. |
-| Integration Tests | Проверить API на PostgreSQL. Нужен Python 3 для проверки переменной окружения. |
-| Setup E2E | Подготовить `.venv`, Playwright и Chromium на macOS или Linux. Выполните один раз перед запуском или отладкой E2E. |
+| Integration Tests | Проверить API на PostgreSQL. Задайте `TDW_TEST_POSTGRES` для отдельной тестовой базы. |
+| Setup E2E | Собрать проект браузерных тестов и установить Chromium для Playwright. |
 | E2E Tests | Собрать Release, опубликовать PWA и выполнить браузерные тесты. Без тестовой БД тесты синхронизации пропускаются. |
 | Full Check | Восстановить пакеты, собрать Release, запустить тесты .NET, опубликовать PWA, выполнить Setup E2E и браузерные тесты. |
 
-Для [сервера](docs/server.md) подготовьте PostgreSQL 18 и доверенный сертификат разработки HTTPS. Перед запуском VS Code задайте в окружении `ConnectionStrings__PostgreSql` для разработки и `TDW_TEST_POSTGRES` для **отдельной тестовой базы**. Integration Tests и Full Check требуют вторую переменную. Браузерные тесты синхронизации используют OpenSSL, применяют миграции и создают записи в тестовой базе. Не сохраняйте реквизиты в `.vscode`.
+Для [сервера](docs/server.md) подготовьте PostgreSQL 18 и доверенный сертификат разработки HTTPS. Перед запуском VS Code задайте в окружении `ConnectionStrings__PostgreSql` для разработки и `TDW_TEST_POSTGRES` для **отдельной тестовой базы**. Integration Tests и Full Check требуют вторую переменную. Браузерные тесты синхронизации создают временный сертификат средствами .NET, применяют миграции и создают записи в тестовой базе. Не сохраняйте реквизиты в `.vscode`.
 
 ## Установка и офлайн-запуск
 
-Для проверки офлайн-режима опубликуйте сборку и запустите статический сервер Python 3.11 или новее на отдельном локальном адресе. На удалённом сервере отдавайте каталог `wwwroot` из результатов публикации по HTTPS из корня сайта.
+Для проверки офлайн-режима опубликуйте сборку и запустите ASP.NET Core на отдельном локальном адресе. На удалённом сервере отдавайте каталог `wwwroot` из результатов публикации по HTTPS из корня сайта.
 
 ```sh
 dotnet publish src/ToDoWizard.Web --configuration Release --no-restore
-python3 -m http.server 5080 --protocol HTTP/1.1 --bind 127.0.0.1 --directory src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot
+dotnet run --project src/ToDoWizard.Server --no-launch-profile -- \
+  --urls http://127.0.0.1:5080 --Web:Root "$PWD/src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
 ```
 
 Откройте [http://127.0.0.1:5080](http://127.0.0.1:5080) с подключённой сетью и дождитесь статуса «Офлайн-запуск готов». Установить приложение можно из меню браузера. На iPhone в Safari выберите «Поделиться» → «На экран Домой» и включите «Открыть как веб-приложение». Локальные данные привязаны к адресу приложения и профилю браузера. [Инструкция Apple](https://support.apple.com/ru-ru/guide/iphone/iphea86e5236/ios)
@@ -59,16 +61,14 @@ Service worker обновляется при посещении сайта ил�
 
 Локальный запуск API, применение миграций и тесты с PostgreSQL описаны отдельно. [Сервер синхронизации](docs/server.md)
 
-GitHub Actions выполняет сборку, доменные и браузерные тесты. Для браузерных тестов на macOS или Linux нужны Python 3.10 или новее и тестовый Chromium.
+GitHub Actions выполняет сборку, доменные и браузерные тесты. Браузерные тесты используют Playwright для .NET, MSTest и тестовый Chromium.
 
 ```sh
 dotnet build ToDoWizard.slnx --configuration Release --no-restore
-dotnet test ToDoWizard.slnx --configuration Release --no-build
+dotnet test ToDoWizard.slnx --configuration Release --no-build --filter 'TestCategory!=Browser'
 dotnet publish src/ToDoWizard.Web --configuration Release --no-restore
-python3 -m venv .venv
-.venv/bin/python -m pip install -r tests/ToDoWizard.Web.E2E/requirements.txt
-.venv/bin/python -m playwright install --only-shell chromium
-.venv/bin/python -m unittest discover -s tests/ToDoWizard.Web.E2E -p 'test_*.py'
+dotnet run --project tests/ToDoWizard.Web.E2E --configuration Release --no-build -- install --only-shell chromium
+dotnet test tests/ToDoWizard.Web.E2E --configuration Release --no-build
 ```
 
 Браузерные тесты поднимают локальные серверы для разработки и опубликованной сборки. Они проверяют интерфейс на обычной и мобильной ширине, сохранность IndexedDB, офлайн-запуск после перезапуска браузера и обновление сборки при открытых вкладках и сбоях загрузки.
