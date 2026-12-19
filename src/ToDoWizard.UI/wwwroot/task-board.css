@@ -347,3 +347,6 @@
 }
 .quick-picker summary { color: var(--link-color); }
 .board .search-box input:not([type="checkbox"]) { border: 0; background: transparent; }
+
+/* Keep sorting separate from the completed-tasks divider. */
+.completed-controls + .view-tools { margin-top: .75rem; }
