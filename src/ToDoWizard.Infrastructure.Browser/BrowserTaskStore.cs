@@ -1,6 +1,7 @@
 using Microsoft.JSInterop;
 using ToDoWizard.Application;
 using ToDoWizard.Domain;
+using ToDoWizard.Sync;
 
 namespace ToDoWizard.Infrastructure.Browser;
 
@@ -10,21 +11,56 @@ public sealed class BrowserTaskStore(IJSRuntime js) : ITaskStore, IAsyncDisposab
     private DotNetObjectReference<BrowserTaskStore>? callback;
     private IJSObjectReference? module;
     private Task<IJSObjectReference>? connection;
+    private bool disposed;
 
     public event Action? Changed;
+    public event Action? Activity;
     public bool RequiresReload { get; private set; }
 
     public Task<TaskWorkspace> LoadAsync() => CallAsync<TaskWorkspace>("load");
 
-    public Task<long> SaveListAsync(TaskList list, long? expectedRevision = null) =>
-        WriteAsync("lists", list.Id, list, expectedRevision);
+    public Task<long> SaveListAsync(TaskList list, long? expectedRevision = null, long profileToken = 0) =>
+        WriteAsync("lists", list.Id, list, expectedRevision, profileToken);
 
-    public Task<long> SaveTaskAsync(TaskItem task, long? expectedRevision = null) =>
-        WriteAsync("tasks", task.Id, task, expectedRevision);
+    public Task<long> SaveTaskAsync(TaskItem task, long? expectedRevision = null, long profileToken = 0) =>
+        WriteAsync("tasks", task.Id, task, expectedRevision, profileToken);
 
-    public Task DeleteListAsync(Guid id, long expectedRevision) => WriteAsync("lists", id, null, expectedRevision);
+    public Task<long> RestoreTaskAsync(TaskItem task, long profileToken) =>
+        WriteAsync("tasks", task.Id, task, null, profileToken, restore: true);
 
-    public Task DeleteTaskAsync(Guid id, long expectedRevision) => WriteAsync("tasks", id, null, expectedRevision);
+    public Task DeleteListAsync(Guid id, long expectedRevision, long profileToken = 0) =>
+        WriteAsync("lists", id, null, expectedRevision, profileToken);
+
+    public Task DeleteTaskAsync(Guid id, long expectedRevision, long profileToken = 0) =>
+        WriteAsync("tasks", id, null, expectedRevision, profileToken);
+
+    public Task<BrowserProfile> ReadProfileAsync() => CallAsync<BrowserProfile>("profile");
+    public Task<Guid> ReadDeviceAsync() => CallAsync<Guid>("device");
+    public Task<bool> IsOnlineAsync() => CallAsync<bool>("online");
+    public Task<BootstrapRecord?> ReadBootstrapAsync(Guid vaultId) =>
+        CallAsync<BootstrapRecord?>("bootstrap", vaultId, null);
+
+    public Task<BootstrapRecord> RememberBootstrapAsync(Guid vaultId, BootstrapRecord candidate) =>
+        CallAsync<BootstrapRecord>("bootstrap", vaultId, candidate);
+
+    public async Task<BrowserProfile> SelectProfileAsync(long token, BrowserProfile profile, bool importGuest = false,
+        BootstrapSeed? seed = null)
+    {
+        var selected = await CallAsync<BrowserProfile>("selectProfile", token, profile, importGuest, seed);
+        Changed?.Invoke();
+        return selected;
+    }
+
+    public Task<BrowserSyncSnapshot> ReadSyncAsync(long token) => CallAsync<BrowserSyncSnapshot>("syncSnapshot", token);
+
+    public async Task CommitSyncAsync(long token, long stamp, BrowserSyncCommit update)
+    {
+        await CallAsync<bool>("commitSync", token, stamp, update);
+        if (update.Tasks.Length != 0 || update.Lists.Length != 0)
+        {
+            Changed?.Invoke();
+        }
+    }
 
     public Task SaveThemeAsync(string theme)
     {
@@ -43,10 +79,13 @@ public sealed class BrowserTaskStore(IJSRuntime js) : ITaskStore, IAsyncDisposab
     {
         RequiresReload |= requiresReload;
         Changed?.Invoke();
+        Activity?.Invoke();
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (disposed) return;
+        disposed = true;
         try
         {
             if (connection is { } opening)
@@ -70,8 +109,13 @@ public sealed class BrowserTaskStore(IJSRuntime js) : ITaskStore, IAsyncDisposab
         }
     }
 
-    private Task<long> WriteAsync(string store, Guid id, object? value, long? expectedRevision) =>
-        CallAsync<long>("write", store, id, value, expectedRevision, Guid.NewGuid());
+    private async Task<long> WriteAsync(string store, Guid id, object? value, long? expectedRevision, long profileToken,
+        bool restore = false)
+    {
+        var revision = await CallAsync<long>("write", store, id, value, expectedRevision, Guid.NewGuid(), profileToken, restore);
+        Activity?.Invoke();
+        return revision;
+    }
 
     private async Task<T> CallAsync<T>(string method, params object?[] args)
     {

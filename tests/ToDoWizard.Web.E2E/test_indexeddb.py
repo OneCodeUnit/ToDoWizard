@@ -160,7 +160,7 @@ class IndexedDbTests(WebServerTest):
         self.assertEqual({'error': 'ListNotEmpty'}, self.write(page, 'lists', 'list', None, 1))
 
         page.evaluate("""() => new Promise((resolve, reject) => {
-            const request = indexedDB.open('ToDoWizard', 3);
+            const request = indexedDB.open('ToDoWizard', 4);
             request.onerror = () => reject(request.error);
             request.onsuccess = () => { request.result.close(); resolve(); };
         })""")

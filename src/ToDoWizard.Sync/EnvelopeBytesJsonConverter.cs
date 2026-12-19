@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace ToDoWizard.Sync;
 
-internal sealed class EnvelopeBytesJsonConverter : JsonConverter<ImmutableArray<byte>>
+public sealed class EnvelopeBytesJsonConverter : JsonConverter<ImmutableArray<byte>>
 {
     public override ImmutableArray<byte> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {

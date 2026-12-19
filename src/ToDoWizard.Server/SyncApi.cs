@@ -7,7 +7,7 @@ namespace ToDoWizard.Server;
 
 internal static class SyncApi
 {
-    internal sealed record Upload(Guid? Epoch, [property: JsonRequired] OperationEnvelope[] Changes);
+    internal sealed record Upload(Guid? Epoch, [property: JsonRequired] OperationEnvelope[] Changes, bool Initialize = false);
     internal sealed record Snapshot([property: JsonRequired] Guid Epoch, [property: JsonRequired] long Position,
         [property: JsonRequired] OperationEnvelope Envelope);
     internal sealed record CursorUpdate([property: JsonRequired] Guid Epoch, [property: JsonRequired] long Position);
@@ -76,6 +76,10 @@ internal static class SyncApi
         {
             return Api.Error(400, "invalid_request");
         }
+        if (upload.Initialize && upload.Changes.Length != 1)
+        {
+            return Api.Error(400, "invalid_request");
+        }
 
         var size = 512;
         foreach (var envelope in upload.Changes)
@@ -88,6 +92,11 @@ internal static class SyncApi
         var ids = upload.Changes.Select(envelope => envelope.OperationId).Distinct().ToArray();
         var existing = await db.Changes.Where(change => change.VaultId == vault.Id && ids.Contains(change.OperationId))
             .ToDictionaryAsync(change => change.OperationId, token);
+        if (upload.Initialize && vault.Head != 0 &&
+            (!existing.TryGetValue(ids[0], out var first) || first.Position != 1 || !SameEnvelope(first, upload.Changes[0])))
+        {
+            return Api.Error(409, "vault_initialized");
+        }
         var acknowledgements = new Dictionary<Guid, ConfirmedOperation>();
         foreach (var envelope in upload.Changes)
         {

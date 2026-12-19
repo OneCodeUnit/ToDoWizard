@@ -147,6 +147,29 @@ public sealed class PostgreSqlApiTests
     }
 
     [TestMethod]
+    public async Task InitialEnvelopeIsReservedOnceAndCanBeRetried()
+    {
+        using var owner = await RegisterAsync("owner");
+        using var second = await LoginAsync("owner");
+        var path = PathFor(owner.Vault, "changes");
+        var firstEnvelope = Envelope(owner.Vault, owner.Device);
+        var secondEnvelope = Envelope(owner.Vault, second.Device);
+        var first = new { initialize = true, changes = new[] { firstEnvelope } };
+        var secondAttempt = new { initialize = true, changes = new[] { secondEnvelope } };
+        var responses = await Task.WhenAll(owner.Client.PostAsJsonAsync(path, first, Wire),
+            second.Client.PostAsJsonAsync(path, secondAttempt, Wire));
+        var firstWon = responses[0].IsSuccessStatusCode;
+        var receipt = await ReadJsonAsync<UploadReceipt>(responses[firstWon ? 0 : 1]);
+        await ExpectError(responses[firstWon ? 1 : 0], HttpStatusCode.Conflict, "vault_initialized");
+        var winner = firstWon ? owner : second;
+        var repeated = await ReadJsonAsync<UploadReceipt>(
+            await winner.Client.PostAsJsonAsync(path, firstWon ? first : secondAttempt, Wire));
+        CollectionAssert.AreEqual(receipt.Operations.ToArray(), repeated.Operations.ToArray());
+        var page = await ReadJsonAsync<DownloadPage>(await owner.Client.GetAsync(path));
+        Assert.AreEqual(1L, page.Head);
+    }
+
+    [TestMethod]
     public async Task ConcurrentCommitsAndFailedBatchLeaveNoCursorGap()
     {
         using var owner = await RegisterAsync("owner");

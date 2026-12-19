@@ -8,17 +8,19 @@ public interface ITaskStore
     bool RequiresReload { get; }
 
     Task<TaskWorkspace> LoadAsync();
-    Task<long> SaveListAsync(TaskList list, long? expectedRevision = null);
-    Task<long> SaveTaskAsync(TaskItem task, long? expectedRevision = null);
-    Task DeleteListAsync(Guid id, long expectedRevision);
-    Task DeleteTaskAsync(Guid id, long expectedRevision);
+    Task<long> SaveListAsync(TaskList list, long? expectedRevision = null, long profileToken = 0);
+    Task<long> SaveTaskAsync(TaskItem task, long? expectedRevision = null, long profileToken = 0);
+    Task<long> RestoreTaskAsync(TaskItem task, long profileToken);
+    Task DeleteListAsync(Guid id, long expectedRevision, long profileToken = 0);
+    Task DeleteTaskAsync(Guid id, long expectedRevision, long profileToken = 0);
     Task SaveThemeAsync(string theme);
     Task<bool?> RequestPersistenceAsync();
 }
 
-public sealed record Versioned<T>(T Value, long Revision);
+public sealed record Versioned<T>(T Value, long Revision, string[]? AlternateNotes = null);
 
-public sealed record TaskWorkspace(Versioned<TaskList>[] Lists, Versioned<TaskItem>[] Tasks, string Theme);
+public sealed record TaskWorkspace(Versioned<TaskList>[] Lists, Versioned<TaskItem>[] Tasks, string Theme,
+    long ProfileToken = 0, bool IsSyncedProfile = false);
 
 public enum StoreError
 {

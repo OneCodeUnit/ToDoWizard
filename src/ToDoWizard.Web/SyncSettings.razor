@@ -1,0 +1,128 @@
+@using Microsoft.AspNetCore.Components.Web
+@using ToDoWizard.Infrastructure.Browser
+@implements IDisposable
+@inject BrowserSynchronization Sync
+
+<section class="settings-panel sync-settings" aria-label="Синхронизация">
+    <h2>Синхронизация</h2>
+    <p class="muted" role="status">@Sync.Status</p>
+    @if (Sync.Profile.Name is { Length: > 0 } profileName)
+    {
+        <p>Профиль @profileName</p>
+    }
+    @if (Sync.Error is { } error)
+    {
+        <p class="message error" role="alert">@error</p>
+    }
+    @if (Sync.RecoveryCode is { } recoveryCode)
+    {
+        <form class="sync-form" aria-label="Настройка ключа" @onsubmit="Confirm" @onsubmit:preventDefault>
+            <label>Ключ восстановления
+                <input value="@recoveryCode" readonly autocomplete="off" spellcheck="false" />
+            </label>
+            <p class="muted">Сохраните ключ вне приложения. Он понадобится на других устройствах и после закрытия вкладки.</p>
+            <label>Повторите сохранённый ключ
+                <input type="password" @bind="enteredCode" required autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="checkbox-field">
+                <input type="checkbox" @bind="importGuest" /> Скопировать локальные списки и задачи в аккаунт
+            </label>
+            <div class="editor-actions">
+                <button type="submit" class="primary" disabled="@busy">Подтвердить и подключить</button>
+                <button type="button" class="secondary" disabled="@busy" @onclick="CancelSetup">Отмена</button>
+            </div>
+        </form>
+    }
+    else if (Sync.Session is null && !Sync.IsUnlocked)
+    {
+        <form class="sync-form" aria-label="Вход" @onsubmit="Login" @onsubmit:preventDefault>
+            <label>Имя пользователя <input @bind="name" autocomplete="username" required minlength="3" maxlength="64" /></label>
+            <label>Пароль
+                <input type="password" @bind="password" autocomplete="@(register ? "new-password" : "current-password")"
+                       required maxlength="128" minlength="@(register ? 12 : 1)" />
+            </label>
+            <label>Имя устройства <input @bind="deviceName" required maxlength="80" /></label>
+            @if (register)
+            {
+                <p class="muted">Используйте минимум 12 символов, включая строчные и прописные буквы, цифру и специальный символ.</p>
+            }
+            <div class="editor-actions">
+                <button type="submit" class="primary" disabled="@busy">@(register ? "Создать аккаунт" : "Войти")</button>
+                <button type="button" class="secondary" disabled="@busy" @onclick="() => register = !register">
+                    @(register ? "У меня есть аккаунт" : "Зарегистрироваться")
+                </button>
+            </div>
+        </form>
+    }
+    else if (!Sync.IsUnlocked && Sync.CanInitialize)
+    {
+        <button type="button" class="primary" disabled="@busy" @onclick="BeginSetup">Создать ключ восстановления</button>
+    }
+    else if (!Sync.IsUnlocked)
+    {
+        <form class="sync-form" aria-label="Разблокирование" @onsubmit="Unlock" @onsubmit:preventDefault>
+            <label>Ключ восстановления <input type="password" @bind="enteredCode" required autocomplete="off" spellcheck="false" /></label>
+            <button type="submit" class="primary" disabled="@busy">Разблокировать синхронизацию</button>
+        </form>
+    }
+    @if (Sync.IsUnlocked)
+    {
+        <button type="button" class="secondary" disabled="@busy" @onclick="Sync.Retry">Синхронизировать сейчас</button>
+    }
+    @if ((Sync.Profile.VaultId is not null || Sync.Session is not null) && Sync.RecoveryCode is null)
+    {
+        <button type="button" class="secondary" disabled="@busy" @onclick="Logout">Выйти из аккаунта</button>
+    }
+</section>
+
+@code {
+    private string name = "";
+    private string password = "";
+    private string deviceName = "Браузер";
+    private string enteredCode = "";
+    private bool importGuest;
+    private bool busy;
+    private bool register;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sync.Changed += OnChanged;
+        await Run(Sync.InspectAsync);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task Run(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        try { await action(); }
+        finally { busy = false; }
+    }
+
+    private Task Login() => Run(async () =>
+    {
+        var submitted = password;
+        password = "";
+        await Sync.LoginAsync(name, submitted, deviceName, register);
+    });
+
+    private Task BeginSetup() => Run(Sync.BeginSetupAsync);
+    private Task CancelSetup() => Run(Sync.CancelSetupAsync);
+    private Task Logout() => Run(Sync.LogoutAsync);
+    private Task Confirm() => Run(async () =>
+    {
+        var submitted = enteredCode;
+        enteredCode = "";
+        await Sync.ConfirmSetupAsync(submitted, importGuest);
+    });
+
+    private Task Unlock() => Run(async () =>
+    {
+        var submitted = enteredCode;
+        enteredCode = "";
+        await Sync.UnlockAsync(submitted);
+    });
+
+    public void Dispose() => Sync.Changed -= OnChanged;
+}

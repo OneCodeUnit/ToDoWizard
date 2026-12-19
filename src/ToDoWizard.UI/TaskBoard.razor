@@ -35,6 +35,12 @@
                 </button>
             }
         </nav>
+        @if (OrphanCount > 0)
+        {
+            <button type="button" class="menu-item" aria-current="@(showOrphans && !settingsOpen && !IsSearching ? "page" : null)" @onclick="ShowOrphans">
+                <Glyph Name="list" /><span>Без списка</span><span class="menu-count">@OrphanCount</span>
+            </button>
+        }
         <button class="menu-item settings-button" aria-current="@(settingsOpen ? "page" : null)" @onclick="ShowSettings">
             <Glyph Name="settings" /><span>Настройки</span>
         </button>
@@ -75,6 +81,7 @@
                     <p class="muted" role="status">@persistenceMessage</p>
                 }
             </section>
+            @SynchronizationSettings
         }
         else
         {
@@ -90,7 +97,7 @@
             {
                 <p class="message" role="status">Загрузка задач…</p>
             }
-            else if (workspace.Lists.Length == 0 && listDraft is null)
+            else if (workspace.Lists.Length == 0 && listDraft is null && !showOrphans && workspace.Tasks.Length == 0)
             {
                 <section class="empty"><h2>Создайте первый список</h2><p>В нём будут храниться ваши задачи.</p>
                     <button class="primary" @onclick="() => BeginList(null)" disabled="@CannotWrite">Создать список</button>
@@ -135,8 +142,23 @@
             <form class="editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault>
                 <label>Название задачи <input @ref="taskTitleInput" @bind="taskForm.Title" required maxlength="@TaskItem.MaxTitleLength" /></label>
                 <label>Заметка <textarea @bind="taskForm.Note" maxlength="@TaskItem.MaxNoteLength" rows="3"></textarea></label>
+                @if (taskForm.Original?.AlternateNotes is { Length: > 0 } alternatives)
+                {
+                    <details>
+                        <summary>Другие версии заметки</summary>
+                        @foreach (var alternative in alternatives)
+                        {
+                            <p class="task-note">@alternative</p>
+                            <button class="secondary" type="button" @onclick="() => taskForm.Note = alternative">Использовать эту версию</button>
+                        }
+                    </details>
+                }
                 <div class="field-row">
                     <label>Список <select aria-label="Список" @bind="taskForm.ListId">
+                        @if (taskForm.Original is { Value.ListId: var previousList } && !HasList(previousList))
+                        {
+                            <option value="@previousList">Без списка</option>
+                        }
                         @foreach (var list in Lists)
                         {
                             <option value="@list.Value.Id">@list.Value.Name</option>
@@ -147,7 +169,7 @@
                 </div>
                 <label class="checkbox-field"><input type="checkbox" @bind="taskForm.Important" /> Важная задача</label>
                 <div class="editor-actions">
-                    <button class="primary" type="submit" disabled="@CannotWrite">Сохранить задачу</button>
+                    <button class="primary" type="submit" disabled="@(CannotWrite || taskForm.ListId == Guid.Empty)">Сохранить задачу</button>
                     <button class="secondary" type="button" @onclick="CloseEditors">Отмена</button>
                     @if (taskForm.Original is { } original)
                     {
@@ -162,7 +184,7 @@
             <div class="message undo"><span role="status">@deletion.Message</span><button class="secondary" @onclick="UndoDelete" disabled="@CannotWrite">Отменить удаление</button></div>
         }
 
-        @if (!settingsOpen && !loading && workspace.Lists.Length > 0)
+        @if (!settingsOpen && !loading && (workspace.Lists.Length > 0 || workspace.Tasks.Length > 0))
         {
             var tasks = VisibleTasks().ToArray();
             @if (tasks.Length == 0)

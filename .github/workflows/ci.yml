@@ -47,4 +47,6 @@ jobs:
           "$RUNNER_TEMP/todowizard-web-tests/bin/python" -m pip install -r tests/ToDoWizard.Web.E2E/requirements.txt
           "$RUNNER_TEMP/todowizard-web-tests/bin/python" -m playwright install --with-deps --only-shell chromium
       - name: Web tests
+        env:
+          TDW_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=todowizard_test;Username=postgres;Password=todowizard-ci
         run: '"$RUNNER_TEMP/todowizard-web-tests/bin/python" -m unittest discover -s tests/ToDoWizard.Web.E2E -p "test_*.py"'

@@ -24,6 +24,21 @@ public sealed record SyncReplica
         DeviceId = deviceId;
     }
 
+    public static SyncReplica Restore(Guid vaultId, Guid deviceId, Guid? epoch, long cursor,
+        IEnumerable<SyncOperation> operations, IReadOnlySet<Guid> pendingIds)
+    {
+        var replica = new SyncReplica(vaultId, deviceId) { Epoch = epoch, Cursor = cursor };
+        foreach (var operation in operations)
+        {
+            replica = replica.Apply(operation);
+            if (pendingIds.Contains(operation.Id))
+            {
+                replica = replica with { Pending = replica.Pending.Add(operation.Id, operation) };
+            }
+        }
+        return replica;
+    }
+
     public SyncReplica Queue(Guid id, EntityMutation mutation)
     {
         if (id == Guid.Empty || Applied.ContainsKey(id))

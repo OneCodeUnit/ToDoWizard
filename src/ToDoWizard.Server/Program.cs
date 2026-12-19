@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using ToDoWizard.Server;
 using ToDoWizard.Sync;
 
@@ -136,6 +138,22 @@ app.Use(async (context, next) =>
         await Api.Error(exception.StatusCode, code).ExecuteAsync(context);
     }
 });
+if (builder.Configuration["Web:Root"] is { Length: > 0 } webRoot)
+{
+    var files = new PhysicalFileProvider(Path.GetFullPath(webRoot));
+    app.Lifetime.ApplicationStopped.Register(files.Dispose);
+    var contentTypes = new FileExtensionContentTypeProvider();
+    contentTypes.Mappings[".wasm"] = "application/wasm";
+    contentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+    contentTypes.Mappings[".dat"] = "application/octet-stream";
+    contentTypes.Mappings[".blat"] = "application/octet-stream";
+    app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api") &&
+        !context.Request.Path.StartsWithSegments("/health"), site =>
+        {
+            site.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+            site.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = contentTypes });
+        });
+}
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

@@ -19,6 +19,7 @@ public sealed partial class TaskBoard
 
     private readonly CancellationTokenSource stopped = new();
     private TaskWorkspace workspace = new([], [], "system");
+    private HashSet<Guid> listIds = [];
     private TaskCalendar calendar = null!;
     private TimeZoneInfo zone = TimeZoneInfo.Utc;
     private TaskOverview? overview = TaskOverview.Today;
@@ -26,6 +27,7 @@ public sealed partial class TaskBoard
     private string search = "";
     private string sort = "position";
     private bool settingsOpen;
+    private bool showOrphans;
     private bool loading = true;
     private bool writing;
     private bool storageAvailable;
@@ -44,12 +46,14 @@ public sealed partial class TaskBoard
     [Inject] public ITaskStore Store { get; set; } = null!;
     [Inject] public TimeProvider Clock { get; set; } = null!;
     [Inject] public NavigationManager Navigation { get; set; } = null!;
+    [Parameter] public RenderFragment? SynchronizationSettings { get; set; }
 
     private bool CannotWrite => writing || !storageAvailable || Store.RequiresReload;
     private bool IsSearching => !string.IsNullOrWhiteSpace(search);
     private IEnumerable<Versioned<TaskList>> Lists => workspace.Lists.OrderBy(list => list.Value.Position).ThenBy(list => list.Value.Id);
     private Versioned<TaskList>? SelectedList => workspace.Lists.FirstOrDefault(list => list.Value.Id == listId);
-    private string Title => IsSearching ? "Результаты поиска" : SelectedList?.Value.Name
+    private int OrphanCount => workspace.Tasks.Count(entry => !HasList(entry.Value.ListId));
+    private string Title => IsSearching ? "Результаты поиска" : showOrphans ? "Без списка" : SelectedList?.Value.Name
         ?? Overviews.First(page => page.View == (overview ?? TaskOverview.Today)).Label;
 
     protected override async Task OnInitializedAsync()
@@ -126,7 +130,17 @@ public sealed partial class TaskBoard
                 return;
             }
 
+            if (workspace.ProfileToken != snapshot.ProfileToken)
+            {
+                ClearEditors();
+                undo = null;
+                search = "";
+                showOrphans = false;
+                listId = null;
+                overview = TaskOverview.All;
+            }
             workspace = snapshot;
+            listIds = workspace.Lists.Select(entry => entry.Value.Id).ToHashSet();
             storageAvailable = true;
             if (listId.HasValue && SelectedList is null)
             {
@@ -217,6 +231,7 @@ public sealed partial class TaskBoard
 
     private void ResetNavigation()
     {
+        showOrphans = false;
         search = "";
         settingsOpen = false;
         ClearEditors();
@@ -235,12 +250,23 @@ public sealed partial class TaskBoard
         settingsOpen = true;
     }
 
+    private void ShowOrphans()
+    {
+        ResetNavigation();
+        listId = null;
+        overview = null;
+        showOrphans = true;
+    }
+
+    private bool HasList(Guid id) => listIds.Contains(id);
+
     private IEnumerable<Versioned<TaskItem>> VisibleTasks()
     {
         var term = search.Trim();
         var matching = workspace.Tasks.Where(entry => IsSearching
             ? entry.Value.Title.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
               entry.Value.Note.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+            : showOrphans ? !HasList(entry.Value.ListId)
             : listId is { } list ? entry.Value.ListId == list && !entry.Value.IsCompleted
             : calendar.Includes(overview ?? TaskOverview.Today, entry.Value));
 
@@ -279,7 +305,7 @@ public sealed partial class TaskBoard
 
         listDraft = null;
         error = null;
-        var targetList = original?.Value.ListId ?? listId ?? Lists.First().Value.Id;
+        var targetList = original?.Value.ListId ?? listId ?? Lists.FirstOrDefault()?.Value.Id ?? Guid.Empty;
         var due = original?.Value.Due;
         var date = due is { } saved ? calendar.DueDate(saved) : (DateOnly?)null;
         var time = due?.Instant is { } instant ? TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime) : (TimeOnly?)null;
@@ -308,7 +334,7 @@ public sealed partial class TaskBoard
         var form = listDraft!;
         var list = form.Original?.Value.Edit(form.Name, form.Color, form.Icon)
             ?? TaskList.Create(form.Name, form.Color, form.Icon, workspace.Lists.Select(x => x.Value.Position).DefaultIfEmpty(-1).Max() + 1);
-        await Store.SaveListAsync(list, form.Original?.Revision);
+        await Store.SaveListAsync(list, form.Original?.Revision, workspace.ProfileToken);
         SelectList(list.Id);
         focusTarget = "heading";
         await RequestPersistenceOnce();
@@ -330,7 +356,7 @@ public sealed partial class TaskBoard
         var task = previous?.Edit(form.Title, form.Note, due, form.Important).MoveTo(form.ListId, position)
             ?? TaskItem.Create(form.ListId, form.Title, position, form.Note, due, form.Important);
 
-        await Store.SaveTaskAsync(task, form.Original?.Revision);
+        await Store.SaveTaskAsync(task, form.Original?.Revision, workspace.ProfileToken);
         CloseEditors();
         await RequestPersistenceOnce();
     });
@@ -338,7 +364,7 @@ public sealed partial class TaskBoard
     private Task ToggleCompleted(Versioned<TaskItem> entry) => Write(async () =>
     {
         var updated = entry.Value.IsCompleted ? entry.Value.Reopen() : entry.Value.Complete(Clock);
-        await Store.SaveTaskAsync(updated, entry.Revision);
+        await Store.SaveTaskAsync(updated, entry.Revision, workspace.ProfileToken);
         if (taskDraft?.Original?.Value.Id == updated.Id)
         {
             CloseEditors();
@@ -347,15 +373,22 @@ public sealed partial class TaskBoard
 
     private Task DeleteTask(Versioned<TaskItem> entry) => Write(async () =>
     {
-        await Store.DeleteTaskAsync(entry.Value.Id, entry.Revision);
-        undo = ("Задача удалена.", () => Store.SaveTaskAsync(entry.Value));
+        var token = workspace.ProfileToken;
+        var task = entry.Value;
+        var restored = workspace.IsSyncedProfile ? new TaskItem(Guid.NewGuid(), task.ListId, task.Title, task.Note,
+            task.Due, task.IsImportant, task.Position, task.CompletedAt) : task;
+        await Store.DeleteTaskAsync(task.Id, entry.Revision, token);
+        undo = ("Задача удалена.", () => Store.RestoreTaskAsync(restored, token));
         CloseEditors();
     });
 
     private Task DeleteList(Versioned<TaskList> entry) => Write(async () =>
     {
-        await Store.DeleteListAsync(entry.Value.Id, entry.Revision);
-        undo = ("Список удалён.", () => Store.SaveListAsync(entry.Value));
+        var token = workspace.ProfileToken;
+        var list = entry.Value;
+        var restored = workspace.IsSyncedProfile ? TaskList.Create(list.Name, list.Color, list.Icon, list.Position) : list;
+        await Store.DeleteListAsync(list.Id, entry.Revision, token);
+        undo = ("Список удалён.", () => Store.SaveListAsync(restored, profileToken: token));
         SelectOverview(TaskOverview.All);
         focusTarget = "heading";
     });
@@ -398,7 +431,7 @@ public sealed partial class TaskBoard
         }
     }
 
-    private string ListName(Guid id) => workspace.Lists.FirstOrDefault(item => item.Value.Id == id)?.Value.Name ?? "";
+    private string ListName(Guid id) => workspace.Lists.FirstOrDefault(item => item.Value.Id == id)?.Value.Name ?? "Без списка";
     private string FormatDue(TaskDue due) => due.Date?.ToString("d MMM yyyy", Russian) ?? FormatInstant(due.Instant!.Value);
     private string FormatInstant(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, zone).ToString("d MMM yyyy, HH:mm", Russian);
 

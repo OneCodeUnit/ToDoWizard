@@ -1,13 +1,19 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Components.WebAssembly.Hosting
 @using Microsoft.JSInterop
+@using ToDoWizard.Infrastructure.Browser
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject IWebAssemblyHostEnvironment Host
+@inject BrowserSynchronization Sync
 
 <footer class="pwa-status" aria-label="Состояние приложения">
     <span role="status">@connectionLabel</span>
     <span>Данные на этом устройстве</span>
+    @if (Sync.Profile.VaultId is not null)
+    {
+        <span role="status">@Sync.Status</span>
+    }
     @if (StatusMessage is { } message)
     {
         <span class="pwa-message" role="status">@message</span>
@@ -25,6 +31,10 @@
     private string connectionLabel = "Проверка сети…";
     private string state = "initial";
     private bool canCheck;
+
+    protected override void OnInitialized() => Sync.Changed += OnSyncChanged;
+
+    private void OnSyncChanged() => _ = InvokeAsync(StateHasChanged);
 
     private string? StatusMessage => state switch
     {
@@ -79,6 +89,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Sync.Changed -= OnSyncChanged;
         if (monitor is not null)
         {
             await monitor.InvokeVoidAsync("close");
