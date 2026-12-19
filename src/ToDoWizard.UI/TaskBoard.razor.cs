@@ -526,6 +526,14 @@ public sealed partial class TaskBoard
 
     private string ListName(Guid id) => workspace.Lists.FirstOrDefault(item => item.Value.Id == id)?.Value.Name ?? "Без списка";
     private string FormatDue(TaskDue due) => due.Date?.ToString("d MMM yyyy", Russian) ?? FormatInstant(due.Instant!.Value);
+    private string FormatRelativeDue(TaskDue due)
+    {
+        var date = calendar.DueDate(due);
+        var label = date == calendar.Today ? "Сегодня" : date == calendar.Today.AddDays(1) ? "Завтра"
+            : date == calendar.Today.AddDays(-1) ? "Вчера" : null;
+        if (label is null) return FormatDue(due);
+        return due.Instant is { } instant ? $"{label}, {TimeZoneInfo.ConvertTime(instant, zone):HH:mm}" : label;
+    }
     private static string DueIso(TaskDue due) => due.Date?.ToString("O", CultureInfo.InvariantCulture)
         ?? due.Instant!.Value.ToString("O", CultureInfo.InvariantCulture);
     private string FormatInstant(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, zone).ToString("d MMM yyyy, HH:mm", Russian);

@@ -310,3 +310,6 @@
 }
 
 .task-group-heading { margin: 1.2rem 0 .4rem; font-size: 1rem; color: var(--muted); }
+
+.task-details .task-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.task-info { flex-shrink: 0; color: var(--muted); }

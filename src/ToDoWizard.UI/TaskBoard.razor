@@ -270,12 +270,13 @@
                                     @if (listId is null || IsSearching) { <span>@ListName(task.ListId)</span> }
                                     @if (task.Due is { } due)
                                     {
-                                        <time datetime="@DueIso(due)" class="@(calendar.IsOverdue(task) ? "overdue" : null)">@FormatDue(due)</time>
+                                        <time datetime="@DueIso(due)" title="@FormatDue(due)" aria-label="@FormatDue(due)" class="@(calendar.IsOverdue(task) ? "overdue" : null)">@FormatRelativeDue(due)</time>
                                     }
                                     @if (task.Recurrence is { } recurrence) { <span>Повторение · @RecurrenceLabel(recurrence.Frequency)</span> }
                                     @if (task.CompletedAt is { } completed) { <span>Завершено @FormatInstant(completed)</span> }
                                 </span>
                             </button>
+                            <button class="icon-button task-info" type="button" aria-label="Сведения о задаче «@task.Title»" title="Сведения о задаче" @onclick="() => BeginTask(entry)"><Glyph Name="info" /></button>
                             @if (task.IsImportant) { <span class="importance" title="Важная задача"><Glyph Name="star" /><span class="sr-only">Важная задача</span></span> }
                         </li>
                     }

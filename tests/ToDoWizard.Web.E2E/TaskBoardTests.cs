@@ -44,7 +44,7 @@ public sealed class TaskBoardTests
         await Expect(page.GetByText("08:30")).ToBeVisibleAsync();
 
         var details = page.Button("Купить книги", exact: false).Filter(new() { HasText = "Проверить каталог" });
-        await details.ClickAsync();
+        await page.Button("Сведения о задаче «Купить книги»").ClickAsync();
         await page.GetByLabel("Список", new() { Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "Дом" });
         await page.Button("Сохранить задачу").ClickAsync();
         await Expect(title).ToHaveCountAsync(0);
