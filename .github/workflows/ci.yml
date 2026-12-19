@@ -10,6 +10,19 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: todowizard-ci
+          POSTGRES_DB: todowizard_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d todowizard_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -22,7 +35,9 @@ jobs:
         run: dotnet restore ToDoWizard.slnx --force-evaluate
       - name: Build
         run: dotnet build ToDoWizard.slnx --configuration Release --no-restore
-      - name: Unit tests
+      - name: .NET tests
+        env:
+          TDW_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=todowizard_test;Username=postgres;Password=todowizard-ci
         run: dotnet test ToDoWizard.slnx --configuration Release --no-build
       - name: Publish PWA
         run: dotnet publish src/ToDoWizard.Web --configuration Release --no-restore

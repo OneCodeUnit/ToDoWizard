@@ -1,4 +1,10 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ToDoWizard.Server/ToDoWizard.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ToDoWizard.Server.IntegrationTests/ToDoWizard.Server.IntegrationTests.csproj" />
+  </Folder>
   <Project Path="src/ToDoWizard.Application/ToDoWizard.Application.csproj" />
   <Project Path="src/ToDoWizard.Cryptography/ToDoWizard.Cryptography.csproj" />
   <Project Path="src/ToDoWizard.Domain/ToDoWizard.Domain.csproj" />

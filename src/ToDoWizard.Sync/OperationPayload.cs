@@ -149,7 +149,7 @@ internal sealed record OperationBody(
 [JsonSerializable(typeof(OperationBody))]
 internal sealed partial class PayloadJsonContext : JsonSerializerContext;
 
-internal sealed class DecimalInt64Converter : JsonConverter<long>
+public sealed class DecimalInt64Converter : JsonConverter<long>
 {
     public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
