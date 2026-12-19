@@ -73,6 +73,29 @@ public sealed class TaskBoardTests
     }
 
     [TestMethod]
+    public async Task RecurrencePresetsCreateNextWeekdayAndWeekendOccurrences()
+    {
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await AddListAsync("Повторения");
+        foreach (var (title, preset, expected) in new[]
+        {
+            ("Будни", "По будням", "2028-02-01"),
+            ("Выходные", "По выходным", "2028-02-05"),
+        })
+        {
+            await page.Button("Новая задача").ClickAsync();
+            await page.GetByLabel("Название задачи").FillAsync(title);
+            await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-01-31");
+            await page.Locator(".task-extra summary").First.ClickAsync();
+            await page.Button(preset).ClickAsync();
+            await Expect(page.Button(preset)).ToHaveAttributeAsync("aria-pressed", "true");
+            await page.Button("Сохранить задачу").ClickAsync();
+            await page.Button($"Завершить задачу «{title}»").ClickAsync();
+            await Expect(page.Locator(".task-details").Filter(new() { HasText = title }).Locator("time")).ToHaveAttributeAsync("datetime", expected);
+        }
+    }
+
+    [TestMethod]
     public async Task QuickDateAndTimeChoicesCanBeCleared()
     {
         await page.GotoAsync(await TestHosts.DevUrlAsync());

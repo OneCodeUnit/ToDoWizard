@@ -17,6 +17,13 @@ public sealed partial class TaskBoard
         (TaskOverview.All, "Все задачи", "list"),
         (TaskOverview.Completed, "Завершено", "check"),
     ];
+    private enum RecurrencePreset { None, Daily, Weekdays, Weekends, Weekly, Monthly }
+    private static readonly (RecurrencePreset Preset, string Label)[] RecurrencePresets =
+    [
+        (RecurrencePreset.None, "Без повтора"), (RecurrencePreset.Daily, "Каждый день"),
+        (RecurrencePreset.Weekdays, "По будням"), (RecurrencePreset.Weekends, "По выходным"),
+        (RecurrencePreset.Weekly, "Каждую неделю"), (RecurrencePreset.Monthly, "Каждый месяц"),
+    ];
     private static readonly (int Hour, string Label)[] QuickTimes = [(9, "Утром"), (12, "В полдень"), (15, "Днём"), (18, "Вечером"), (21, "Ночью")];
     private static readonly (RecurrenceDays Day, string Label)[] Weekdays =
     [
@@ -390,9 +397,15 @@ public sealed partial class TaskBoard
         return calendar.Today.AddDays(delta == 0 ? 7 : delta);
     }
 
-    private void SetDate(DateOnly date) { if (taskDraft is { } draft) draft.Date = date; }
+    private void SetDate(DateOnly date) { if (taskDraft is { } draft) { draft.Date = date; DateChanged(); } }
     private void ClearDate() { if (taskDraft is { } draft) { draft.Date = null; draft.Time = null; } }
-    private void DateChanged() { if (taskDraft is { Date: null } draft) draft.Time = null; }
+    private void DateChanged()
+    {
+        if (taskDraft is not { } draft) return;
+        if (draft.Date is null) draft.Time = null;
+        else if (draft.Frequency == RecurrenceFrequency.Weekly && draft.Days == RecurrenceDays.None)
+            draft.SetDay(TaskRecurrence.DayFlag(draft.Date.Value.DayOfWeek), true);
+    }
     private void SetTime(int hour) { if (taskDraft is { Date: not null } draft) draft.Time = new TimeOnly(hour, 0); }
     private void ClearTime() { if (taskDraft is { } draft) draft.Time = null; }
 
@@ -591,6 +604,39 @@ public sealed partial class TaskBoard
         public RecurrenceDays Days { get; private set; } = original?.Value.Recurrence?.Days ??
             (date.HasValue ? TaskRecurrence.DayFlag(date.Value.DayOfWeek) : RecurrenceDays.None);
         public DateOnly? EndDate { get; set; } = original?.Value.Recurrence?.EndDate;
+
+        private const RecurrenceDays Workdays = RecurrenceDays.Monday | RecurrenceDays.Tuesday | RecurrenceDays.Wednesday | RecurrenceDays.Thursday | RecurrenceDays.Friday;
+        private const RecurrenceDays Weekend = RecurrenceDays.Saturday | RecurrenceDays.Sunday;
+
+        public bool IsPreset(RecurrencePreset preset) => preset switch
+        {
+            RecurrencePreset.None => Frequency == RecurrenceFrequency.None,
+            RecurrencePreset.Daily => Frequency == RecurrenceFrequency.Daily && Interval == 1,
+            RecurrencePreset.Weekdays => Frequency == RecurrenceFrequency.Weekly && Interval == 1 && Days == Workdays,
+            RecurrencePreset.Weekends => Frequency == RecurrenceFrequency.Weekly && Interval == 1 && Days == Weekend,
+            RecurrencePreset.Weekly => Frequency == RecurrenceFrequency.Weekly && Interval == 1 && Date is { } date && Days == TaskRecurrence.DayFlag(date.DayOfWeek),
+            RecurrencePreset.Monthly => Frequency == RecurrenceFrequency.Monthly && Interval == 1,
+            _ => false,
+        };
+
+        public void ApplyPreset(RecurrencePreset preset)
+        {
+            Frequency = preset switch
+            {
+                RecurrencePreset.Daily => RecurrenceFrequency.Daily,
+                RecurrencePreset.Weekdays or RecurrencePreset.Weekends or RecurrencePreset.Weekly => RecurrenceFrequency.Weekly,
+                RecurrencePreset.Monthly => RecurrenceFrequency.Monthly,
+                _ => RecurrenceFrequency.None,
+            };
+            Interval = 1;
+            Days = preset switch
+            {
+                RecurrencePreset.Weekdays => Workdays,
+                RecurrencePreset.Weekends => Weekend,
+                RecurrencePreset.Weekly when Date is { } date => TaskRecurrence.DayFlag(date.DayOfWeek),
+                _ => RecurrenceDays.None,
+            };
+        }
 
         public void SetDay(RecurrenceDays day, bool selected) => Days = selected ? Days | day : Days & ~day;
 

@@ -319,3 +319,8 @@
 .due-controls { display: grid; gap: .5rem; }
 .quick-picker summary { cursor: pointer; color: var(--accent); }
 .quick-options { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .6rem; }
+
+.recurrence-presets { min-inline-size: 0; border: 0; padding: 0; margin: .8rem 0; }
+.recurrence-presets legend { font-weight: 600; }
+.recurrence-presets .muted { font-size: .85rem; margin-top: .35rem; }
+.recurrence-presets button[aria-pressed="true"] { border-color: var(--focus); background: var(--accent-bg); color: var(--text); }

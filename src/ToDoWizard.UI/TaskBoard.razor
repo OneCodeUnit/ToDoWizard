@@ -208,6 +208,16 @@
                 }
                 @if (taskForm.ShowRecurrence)
                 {
+                    <fieldset class="recurrence-presets">
+                        <legend>Быстрое повторение</legend>
+                        <p class="muted">Первый раз задача появится в выбранную дату; затем — по выбранному расписанию.</p>
+                        <div class="quick-options">
+                            @foreach (var (preset, label) in RecurrencePresets)
+                            {
+                                <button type="button" class="secondary" aria-pressed="@(taskForm.IsPreset(preset) ? "true" : "false")" @onclick="() => taskForm.ApplyPreset(preset)">@label</button>
+                            }
+                        </div>
+                    </fieldset>
                     <label><span id="task-recurrence-label">Повторение</span>
                         <select aria-labelledby="task-recurrence-label" @bind="taskForm.Frequency">
                             <option value="@RecurrenceFrequency.None">Нет</option>
