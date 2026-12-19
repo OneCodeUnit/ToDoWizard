@@ -264,6 +264,11 @@ namespace ToDoWizard.Server.Migrations
                     b.Property<Guid>("Epoch")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("FormatVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("KeyVersion")
                         .HasColumnType("integer");
 
@@ -283,7 +288,7 @@ namespace ToDoWizard.Server.Migrations
 
                     b.ToTable("Snapshots", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Snapshots_Envelope", "\"ProtocolVersion\" = 1 AND \"KeyVersion\" > 0 AND octet_length(\"Nonce\") = 12\n    AND octet_length(\"Ciphertext\") BETWEEN 17 AND 131072");
+                            t.HasCheckConstraint("CK_Snapshots_Envelope", "\"ProtocolVersion\" = 1 AND \"KeyVersion\" > 0 AND octet_length(\"Nonce\") = 12\n    AND ((\"FormatVersion\" = 0 AND octet_length(\"Ciphertext\") BETWEEN 17 AND 131072)\n    OR (\"FormatVersion\" = 1 AND \"Position\" BETWEEN 1 AND 25000\n    AND octet_length(\"Ciphertext\") BETWEEN 17 AND 4194304))");
 
                             t.HasCheckConstraint("CK_Snapshots_Position", "\"Position\" >= 0");
                         });

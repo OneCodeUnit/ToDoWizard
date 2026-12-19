@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using ToDoWizard.Sync;
 
 namespace ToDoWizard.Server;
 
@@ -48,13 +49,16 @@ public sealed class ServerDb(DbContextOptions<ServerDb> options)
         {
             entity.HasKey(x => new { x.VaultId, x.OperationId });
             entity.HasIndex(x => new { x.VaultId, x.Epoch, x.Position });
+            entity.Property(x => x.FormatVersion).HasDefaultValue(0);
             entity.HasOne<Vault>().WithMany().HasForeignKey(x => x.VaultId);
             entity.ToTable("Snapshots", table =>
             {
                 table.HasCheckConstraint("CK_Snapshots_Position", "\"Position\" >= 0");
-                table.HasCheckConstraint("CK_Snapshots_Envelope", """
+                table.HasCheckConstraint("CK_Snapshots_Envelope", $"""
                     "ProtocolVersion" = 1 AND "KeyVersion" > 0 AND octet_length("Nonce") = 12
-                        AND octet_length("Ciphertext") BETWEEN 17 AND 131072
+                        AND (("FormatVersion" = 0 AND octet_length("Ciphertext") BETWEEN 17 AND {SyncProtocol.MaxCiphertextBytes})
+                        OR ("FormatVersion" = {SnapshotProtocol.FormatVersion} AND "Position" BETWEEN 1 AND {SnapshotProtocol.MaxOperations}
+                        AND octet_length("Ciphertext") BETWEEN 17 AND {SnapshotProtocol.MaxCiphertextBytes}))
                     """);
             });
         });
@@ -114,6 +118,7 @@ internal sealed class StoredSnapshot : IStoredEnvelope
     public Guid VaultId { get; init; }
     public Guid Epoch { get; init; }
     public long Position { get; init; }
+    public int FormatVersion { get; init; }
     public Guid OperationId { get; init; }
     public Guid DeviceId { get; init; }
     public int ProtocolVersion { get; init; }

@@ -66,6 +66,20 @@ public sealed class BrowserSyncApi(HttpClient http)
             new CursorUpdate(journal.Epoch!.Value, journal.Cursor), Json.CursorUpdate), token, HttpMethod.Put);
     }
 
+    public async Task<JournalSnapshot?> ReadSnapshotAsync(Guid vaultId, CancellationToken token)
+    {
+        using var response = await http.GetAsync(
+            VaultPath(vaultId, $"snapshots/latest?formatVersion={SnapshotProtocol.FormatVersion}"), token);
+        try { return await ReadAsync(response, Json.JournalSnapshot, token); }
+        catch (BrowserSyncApiException exception) when (exception.Code == "snapshot_not_found") { return null; }
+    }
+
+    public async Task PublishSnapshotAsync(JournalSnapshot snapshot, CancellationToken token)
+    {
+        using var response = await PostAsync(VaultPath(snapshot.Envelope.VaultId, "snapshots"),
+            JsonContent.Create(snapshot, Json.JournalSnapshot), token);
+    }
+
     private async Task<HttpResponseMessage> PostAsync(string path, HttpContent? payload, CancellationToken token,
         HttpMethod? method = null)
     {
@@ -141,6 +155,7 @@ public sealed class BrowserSyncApiException(HttpStatusCode status, string code, 
 [JsonSerializable(typeof(BrowserSyncApi.CursorUpdate))]
 [JsonSerializable(typeof(DownloadPage))]
 [JsonSerializable(typeof(UploadReceipt))]
+[JsonSerializable(typeof(JournalSnapshot))]
 [JsonSerializable(typeof(TaskItem))]
 [JsonSerializable(typeof(TaskList))]
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

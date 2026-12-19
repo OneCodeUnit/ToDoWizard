@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ToDoWizard.Sync;
 
@@ -8,8 +9,6 @@ namespace ToDoWizard.Server;
 internal static class SyncApi
 {
     internal sealed record Upload(Guid? Epoch, [property: JsonRequired] OperationEnvelope[] Changes, bool Initialize = false);
-    internal sealed record Snapshot([property: JsonRequired] Guid Epoch, [property: JsonRequired] long Position,
-        [property: JsonRequired] OperationEnvelope Envelope);
     internal sealed record CursorUpdate([property: JsonRequired] Guid Epoch, [property: JsonRequired] long Position);
 
     public static void Map(RouteGroupBuilder api)
@@ -18,7 +17,7 @@ internal static class SyncApi
         vault.AddEndpointFilter(AccessVaultAsync);
         vault.MapPost("/changes", AppendAsync);
         vault.MapGet("/changes", ReadAsync);
-        vault.MapPost("/snapshots", SaveSnapshotAsync);
+        vault.MapPost("/snapshots", SaveSnapshotAsync).WithMetadata(new RequestSizeLimitAttribute(SnapshotProtocol.MaxRequestBytes));
         vault.MapGet("/snapshots/latest", ReadSnapshotAsync);
         vault.MapPut("/cursor", SetCursorAsync);
     }
@@ -147,38 +146,65 @@ internal static class SyncApi
         return Results.Ok(new DownloadPage(vault.Id, vault.Epoch, position, vault.Head, page.ToImmutable()));
     }
 
-    private static async Task<IResult> SaveSnapshotAsync(Snapshot snapshot, HttpContext http, ServerDb db, CancellationToken token)
+    private static async Task<IResult> SaveSnapshotAsync(JournalSnapshot snapshot, HttpContext http, ServerDb db, CancellationToken token)
     {
         var vault = CurrentVault(http);
         if (snapshot.Epoch != vault.Epoch) return Api.Error(409, "journal_changed");
         if (snapshot.Position < 0 || snapshot.Position > vault.Head) return Api.Error(400, "invalid_request");
         var envelope = snapshot.Envelope;
-        if (ValidateEnvelope(envelope, vault.Id, Session.Read(http).DeviceId) is { } error) return error;
+        var deviceId = Session.Read(http).DeviceId;
+        if (envelope is null || envelope.DeviceId != deviceId) return Api.Error(400, "invalid_request");
+        try { snapshot.Validate(vault.Id); }
+        catch (SyncProtocolException) { return Api.Error(400, "invalid_request"); }
 
         var saved = await db.Snapshots.FindAsync([vault.Id, envelope.OperationId], token);
         if (saved is not null)
         {
-            return saved.Epoch == snapshot.Epoch && saved.Position == snapshot.Position && SameEnvelope(saved, envelope)
-                ? Results.Ok(snapshot) : Api.Error(409, "operation_conflict");
+            if (saved.Epoch != snapshot.Epoch || saved.Position != snapshot.Position || saved.FormatVersion != snapshot.FormatVersion ||
+                saved.DeviceId != deviceId || saved.ProtocolVersion != envelope.ProtocolVersion || saved.KeyVersion != envelope.KeyVersion ||
+                !saved.Nonce.AsSpan().SequenceEqual(envelope.Nonce.AsSpan()) ||
+                !saved.Ciphertext.AsSpan().SequenceEqual(envelope.Ciphertext.AsSpan()))
+            {
+                return Api.Error(409, "operation_conflict");
+            }
+            return snapshot.FormatVersion == 0 ? Results.Ok(snapshot) : Results.NoContent();
+        }
+        if (snapshot.FormatVersion == SnapshotProtocol.FormatVersion)
+        {
+            var applied = await db.DeviceSyncState.FindAsync([vault.Id, deviceId], token);
+            if (applied is null || applied.Epoch != vault.Epoch || applied.Position < snapshot.Position)
+            {
+                return Api.Error(409, "snapshot_cursor_not_acknowledged");
+            }
+            if (await db.Snapshots.AnyAsync(item => item.VaultId == vault.Id && item.Epoch == vault.Epoch &&
+                    item.FormatVersion == snapshot.FormatVersion && item.Position >= snapshot.Position, token))
+            {
+                return Results.NoContent();
+            }
         }
         db.Snapshots.Add(new StoredSnapshot
         {
-            VaultId = vault.Id, Epoch = vault.Epoch, Position = snapshot.Position, OperationId = envelope.OperationId,
+            VaultId = vault.Id, Epoch = vault.Epoch, Position = snapshot.Position, FormatVersion = snapshot.FormatVersion,
+            OperationId = envelope.OperationId,
             DeviceId = envelope.DeviceId, ProtocolVersion = envelope.ProtocolVersion, KeyVersion = envelope.KeyVersion,
             Nonce = envelope.Nonce.ToArray(), Ciphertext = envelope.Ciphertext.ToArray(),
         });
-        return Results.Json(snapshot, statusCode: 201);
+        return snapshot.FormatVersion == 0 ? Results.Json(snapshot, statusCode: 201) : Results.StatusCode(201);
     }
 
-    private static async Task<IResult> ReadSnapshotAsync(Guid? epoch, HttpContext http, ServerDb db, CancellationToken token)
+    private static async Task<IResult> ReadSnapshotAsync(Guid? epoch, int? formatVersion, HttpContext http, ServerDb db,
+        CancellationToken token)
     {
         var vault = CurrentVault(http);
         if (epoch is { } expected && expected != vault.Epoch) return Api.Error(409, "journal_changed");
         var saved = await db.Snapshots.AsNoTracking()
             .Where(item => item.VaultId == vault.Id && item.Epoch == vault.Epoch && item.Position <= vault.Head)
+            .Where(item => formatVersion == null || item.FormatVersion == formatVersion)
             .OrderByDescending(item => item.Position).ThenBy(item => item.OperationId).FirstOrDefaultAsync(token);
         return saved is null ? Api.Error(404, "snapshot_not_found")
-            : Results.Ok(new Snapshot(saved.Epoch, saved.Position, ToEnvelope(saved)));
+            : Results.Ok(new JournalSnapshot(saved.Epoch, saved.Position, new SnapshotEnvelope(saved.ProtocolVersion,
+                saved.VaultId, saved.OperationId, saved.DeviceId, saved.KeyVersion, saved.Nonce.ToImmutableArray(),
+                saved.Ciphertext.ToImmutableArray()), saved.FormatVersion));
     }
 
     private static async Task<IResult> SetCursorAsync(CursorUpdate update, HttpContext http, ServerDb db, CancellationToken token)

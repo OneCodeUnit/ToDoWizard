@@ -43,6 +43,8 @@ class BrowserSyncTests(unittest.TestCase):
         }
         command = ["dotnet", "run", "--project", "src/ToDoWizard.Server",
                    "--configuration", "Release", "--no-build", "--no-launch-profile"]
+        cls.server_env = env
+        cls.server_command = command
         subprocess.run([*command, "--", "--migrate"], cwd=ROOT, env=env, check=True, timeout=30)
         log_path = location / "server.log"
         with log_path.open("wb") as log:
@@ -124,10 +126,10 @@ class BrowserSyncTests(unittest.TestCase):
                 expect(a.get_by_text("Офлайн-запуск готов", exact=True)).to_be_visible(timeout=20_000)
                 one.set_offline(True)
                 a.get_by_role("button", name="Новая задача").click()
-                a.get_by_label("Название задачи").fill("Черновик")
+                a.get_by_label("Название задачи").fill("До снимка")
                 a.get_by_label("Заметка").fill("Первая заметка")
                 a.get_by_role("button", name="Сохранить задачу").click()
-                expect(self.task(a, "Черновик")).to_be_visible()
+                expect(self.task(a, "До снимка")).to_be_visible()
                 one.set_offline(False)
 
                 panel = self.settings(a)
@@ -136,9 +138,21 @@ class BrowserSyncTests(unittest.TestCase):
                 code = panel.get_by_label("Ключ восстановления", exact=True).input_value()
                 panel.get_by_label("Повторите сохранённый ключ").fill(code)
                 panel.get_by_role("checkbox", name="Скопировать локальные списки и задачи в аккаунт").check()
-                panel.get_by_role("button", name="Подтвердить и подключить").click()
+                with a.expect_response(lambda response: response.url.endswith("/snapshots")
+                                       and response.request.method == "POST", timeout=25_000) as initial:
+                    panel.get_by_role("button", name="Подтвердить и подключить").click()
+                self.assertEqual(201, initial.value.status)
+                checkpoint = initial.value.request.post_data_json["position"]
+                self.synced(a)
+                self.all_tasks(a)
+                self.task(a, "До снимка").click()
+                a.get_by_label("Название задачи").fill("Черновик")
+                a.get_by_role("button", name="Сохранить задачу").click()
+                expect(self.task(a, "Черновик")).to_be_visible()
                 self.synced(a)
 
+                reads = []
+                b.on("request", lambda request: reads.append(request.url) if request.method == "GET" else None)
                 panel = self.settings(b)
                 self.login(panel, username)
                 self.unlock(panel, "TDW1-wrong")
@@ -148,6 +162,9 @@ class BrowserSyncTests(unittest.TestCase):
                 self.all_tasks(a)
                 self.all_tasks(b)
                 expect(self.task(b, "Черновик")).to_be_visible()
+                self.assertTrue(any("snapshots/latest?formatVersion=1" in url for url in reads))
+                self.assertTrue(any(f"changes?after={checkpoint}&limit=100" in url for url in reads))
+                self.assertFalse(any("changes?after=0&limit=100" in url for url in reads))
 
                 one.set_offline(True)
                 two.set_offline(True)
@@ -253,6 +270,19 @@ class BrowserSyncTests(unittest.TestCase):
                 expect(self.task(b, "Задача без списка")).to_have_count(0)
                 b.get_by_role("button", name="Отменить удаление").click()
                 expect(self.task(b, "Задача без списка")).to_contain_text("Правка без переноса")
+                self.synced(b)
+
+                subprocess.run([*self.server_command, "--", "--rotate-journal-epochs"], cwd=ROOT, env=self.server_env,
+                               check=True, timeout=30)
+                panel = self.settings(b)
+                expect(panel.get_by_label("Имя пользователя")).to_be_visible(timeout=25_000)
+                self.login(panel, username)
+                self.unlock(panel, code)
+                verify = panel.get_by_role("button", name="Проверить восстановленный журнал")
+                verify.click(timeout=25_000)
+                self.synced(b)
+                panel.get_by_role("button", name="Создать снимок").click()
+                expect(panel.get_by_text("Зашифрованный снимок сохранён.", exact=True)).to_be_visible()
 
                 self.settings(b).get_by_role("button", name="Выйти из аккаунта").click()
                 self.all_tasks(b)
@@ -268,4 +298,4 @@ class BrowserSyncTests(unittest.TestCase):
                 expect(b.get_by_role("button", name="Создать список", exact=True)).to_be_visible()
                 self.settings(a).get_by_role("button", name="Выйти из аккаунта").click()
                 self.all_tasks(a)
-                expect(self.task(a, "Черновик")).to_be_visible()
+                expect(self.task(a, "До снимка")).to_be_visible()

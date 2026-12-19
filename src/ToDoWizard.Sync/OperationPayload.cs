@@ -95,12 +95,13 @@ public sealed record EntityMutation(
         !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength;
 }
 
-public sealed record SyncOperation(Guid Id, LogicalVersion Version, EntityMutation Mutation);
+public sealed record SyncOperation([property: JsonRequired] Guid Id, [property: JsonRequired] LogicalVersion Version,
+    [property: JsonRequired] EntityMutation Mutation);
 
 // This JSON is the plaintext given to the encryption layer.
 public static class OperationPayload
 {
-    private static readonly PayloadJsonContext Context = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    internal static readonly PayloadJsonContext Context = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -147,6 +148,8 @@ internal sealed record OperationBody(
     [property: JsonRequired] EntityMutation Mutation);
 
 [JsonSerializable(typeof(OperationBody))]
+[JsonSerializable(typeof(SyncOperation))]
+[JsonSerializable(typeof(ImmutableArray<SyncOperation>))]
 internal sealed partial class PayloadJsonContext : JsonSerializerContext;
 
 public sealed class DecimalInt64Converter : JsonConverter<long>

@@ -37,6 +37,7 @@ public sealed class BrowserTaskStore(IJSRuntime js) : ITaskStore, IAsyncDisposab
     public Task<BrowserProfile> ReadProfileAsync() => CallAsync<BrowserProfile>("profile");
     public Task<Guid> ReadDeviceAsync() => CallAsync<Guid>("device");
     public Task<bool> IsOnlineAsync() => CallAsync<bool>("online");
+    public Task<bool?> HasVaultProfileAsync(Guid vaultId) => CallAsync<bool?>("hasVaultProfile", vaultId);
     public Task<BootstrapRecord?> ReadBootstrapAsync(Guid vaultId) =>
         CallAsync<BootstrapRecord?>("bootstrap", vaultId, null);
 

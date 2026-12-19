@@ -11,6 +11,7 @@ builder.Services.AddScoped<BrowserTaskStore>();
 builder.Services.AddScoped<ITaskStore>(services => services.GetRequiredService<BrowserTaskStore>());
 builder.Services.AddScoped<IOperationAead, BrowserOperationAead>();
 builder.Services.AddScoped<OperationCipher>();
+builder.Services.AddScoped<SnapshotCipher>();
 builder.Services.AddScoped(_ => new HttpClient
 {
     BaseAddress = new Uri(builder.HostEnvironment.BaseAddress),

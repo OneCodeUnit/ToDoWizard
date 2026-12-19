@@ -358,6 +358,7 @@ export async function openTaskStore(callback) {
     selectProfile: (token, selection, importGuest, seed) => run(() => selectProfile(db, token, selection, importGuest, seed), true),
     device: () => run(() => getOrCreate(db, "device", crypto.randomUUID())),
     online: () => run(() => navigator.onLine),
+    hasVaultProfile: (vaultId) => run(() => getOrCreate(db, `profile:${vaultId}`, null)),
     bootstrap: (vaultId, value) => run(() => getOrCreate(db, `bootstrap:${vaultId}`, value)),
     syncSnapshot: (token) => run(() => syncSnapshot(db, token)),
     commitSync: (token, stamp, update) => run(() => commitSync(db, token, stamp, update), true),

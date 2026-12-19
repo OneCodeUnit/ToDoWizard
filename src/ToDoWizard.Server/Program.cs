@@ -4,6 +4,8 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +13,9 @@ using Microsoft.Extensions.FileProviders;
 using ToDoWizard.Server;
 using ToDoWizard.Sync;
 
-var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--migrate").ToArray());
+var migrate = args.Contains("--migrate", StringComparer.Ordinal);
+var rotateJournals = args.Contains("--rotate-journal-epochs", StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg is not ("--migrate" or "--rotate-journal-epochs")).ToArray());
 builder.Services.AddDbContext<ServerDb>((services, options) => options.UseNpgsql(
     services.GetRequiredService<IConfiguration>().GetConnectionString("PostgreSql")
     ?? throw new InvalidOperationException("Set ConnectionStrings__PostgreSql.")));
@@ -88,10 +92,12 @@ if (builder.Configuration["ReverseProxy:KnownProxy"] is { Length: > 0 } proxy)
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgresql");
 
 var app = builder.Build();
-if (args.Contains("--migrate", StringComparer.Ordinal))
+if (migrate || rotateJournals)
 {
     await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<ServerDb>().Database.MigrateAsync();
+    var db = scope.ServiceProvider.GetRequiredService<ServerDb>();
+    if (migrate) await db.Database.MigrateAsync();
+    if (rotateJournals) await JournalMaintenance.RotateAfterRestoreAsync(db);
     return;
 }
 
@@ -108,6 +114,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
         await Api.Error(500, "server_error").ExecuteAsync(context);
     },
 });
+app.UseRouting();
 app.Use(async (context, next) =>
 {
     if (!context.Request.Path.StartsWithSegments("/api"))
@@ -122,7 +129,13 @@ app.Use(async (context, next) =>
         await Api.Error(400, "https_required").ExecuteAsync(context);
         return;
     }
-    if (context.Request.ContentLength > SyncProtocol.MaxBodyBytes)
+    var limit = context.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize
+        ?? SyncProtocol.MaxBodyBytes;
+    if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } requestLimit)
+    {
+        requestLimit.MaxRequestBodySize = limit;
+    }
+    if (context.Request.ContentLength > limit)
     {
         await Api.Error(413, "payload_too_large").ExecuteAsync(context);
         return;

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -237,6 +238,95 @@ public sealed class PostgreSqlApiTests
     }
 
     [TestMethod]
+    public async Task VersionedSnapshotsRequireAcknowledgementAndKeepTheJournal()
+    {
+        using var owner = await RegisterAsync("owner");
+        var change = Envelope(owner.Vault, owner.Device);
+        var receipt = await ReadJsonAsync<UploadReceipt>(await PostChangesAsync(owner, owner.Vault, null, change));
+        var path = PathFor(owner.Vault, "snapshots");
+        var envelope = new SnapshotEnvelope(1, owner.Vault, Guid.NewGuid(), owner.Device, 1, [.. new byte[12]],
+            [.. new byte[SyncProtocol.MaxBodyBytes]]);
+        var snapshot = new JournalSnapshot(receipt.Epoch, 1, envelope, SnapshotProtocol.FormatVersion);
+        await ExpectError(await SendAsync(owner.Client, HttpMethod.Post, path, snapshot), HttpStatusCode.Conflict,
+            "snapshot_cursor_not_acknowledged");
+        Assert.AreEqual(HttpStatusCode.NoContent, (await SendAsync(owner.Client, HttpMethod.Put,
+            PathFor(owner.Vault, "cursor"), new { epoch = receipt.Epoch, position = "1" })).StatusCode);
+        Assert.AreEqual(HttpStatusCode.Created, (await SendAsync(owner.Client, HttpMethod.Post, path, snapshot)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NoContent, (await SendAsync(owner.Client, HttpMethod.Post, path, snapshot)).StatusCode);
+        using var giant = new StringContent(new string(' ', SnapshotProtocol.MaxRequestBytes + 1), Encoding.UTF8, "application/json");
+        await ExpectError(await owner.Client.PostAsync(path, giant), HttpStatusCode.RequestEntityTooLarge, "payload_too_large");
+        var latest = await ReadJsonAsync<JournalSnapshot>(await owner.Client.GetAsync(path + "/latest?formatVersion=1"));
+        Assert.AreEqual(envelope.OperationId, latest.Envelope.OperationId);
+        Assert.AreEqual(envelope.Ciphertext.Length, latest.Envelope.Ciphertext.Length);
+        var journal = await ReadJsonAsync<DownloadPage>(await owner.Client.GetAsync(PathFor(owner.Vault, "changes")));
+        Assert.AreEqual(change.OperationId, journal.Entries.Single().Envelope.OperationId);
+    }
+
+    [TestMethod]
+    public async Task CustomPostgresBackupRestoresSnapshotsCursorsAndContinuesTheJournal()
+    {
+        var container = Environment.GetEnvironmentVariable("TDW_TEST_PG_CONTAINER");
+        if (string.IsNullOrWhiteSpace(container))
+        {
+            Assert.Inconclusive("Set TDW_TEST_PG_CONTAINER to the ID of the disposable PostgreSQL test container.");
+            return;
+        }
+
+        using var owner = await RegisterAsync("backup-owner");
+        var operations = new[] { Envelope(owner.Vault, owner.Device), Envelope(owner.Vault, owner.Device) };
+        var receipt = await ReadJsonAsync<UploadReceipt>(await PostChangesAsync(owner, owner.Vault, null, operations));
+        Assert.AreEqual(HttpStatusCode.NoContent, (await SendAsync(owner.Client, HttpMethod.Put,
+            PathFor(owner.Vault, "cursor"), new { epoch = receipt.Epoch, position = "2" })).StatusCode);
+        var snapshot = new JournalSnapshot(receipt.Epoch, 2, new SnapshotEnvelope(1, owner.Vault, Guid.NewGuid(),
+            owner.Device, 1, [.. new byte[12]], [.. new byte[17]]), SnapshotProtocol.FormatVersion);
+        Assert.AreEqual(HttpStatusCode.Created, (await SendAsync(owner.Client, HttpMethod.Post,
+            PathFor(owner.Vault, "snapshots"), snapshot)).StatusCode);
+
+        var connection = new NpgsqlConnectionStringBuilder(adminConnection);
+        var source = connection.Database!;
+        var user = connection.Username!;
+        var restored = $"tdw_restore_{Guid.NewGuid():N}";
+        await RunPostgresToolAsync(container, ["createdb", "-U", user, "--", restored]);
+        try
+        {
+            using var archive = new MemoryStream();
+            await RunPostgresToolAsync(container, ["pg_dump", "-U", user, "--format=custom", "--schema", schema!, "--", source],
+                output: archive);
+            archive.Position = 0;
+            await RunPostgresToolAsync(container, ["pg_restore", "-U", user, "--single-transaction", "--exit-on-error",
+                "--no-owner", "--no-privileges", "--dbname", restored], input: archive);
+
+            connection.Database = restored;
+            connection.SearchPath = schema;
+            connection.Pooling = false;
+            await using var rehosted = CreateFactory(registration: false, connection.ConnectionString);
+            using var client = CreateClient(rehosted);
+            Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
+            Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, "/api/auth/login",
+                new { userName = "backup-owner", password = Password, deviceId = owner.Device, deviceName = "Restored" })).StatusCode);
+            var latest = await ReadJsonAsync<JournalSnapshot>(await client.GetAsync(
+                PathFor(owner.Vault, $"snapshots/latest?epoch={receipt.Epoch:D}&formatVersion=1")));
+            Assert.AreEqual(snapshot.Envelope.OperationId, latest.Envelope.OperationId);
+            Assert.AreEqual(2L, latest.Position);
+            await using var db = new NpgsqlConnection(connection.ConnectionString);
+            await db.OpenAsync();
+            await using var cursor = new NpgsqlCommand("""SELECT "Position" FROM "DeviceSyncState" """, db);
+            Assert.AreEqual(2L, await cursor.ExecuteScalarAsync());
+            var next = Envelope(owner.Vault, owner.Device);
+            var path = PathFor(owner.Vault, "changes");
+            var appended = await ReadJsonAsync<UploadReceipt>(await SendAsync(client, HttpMethod.Post, path,
+                new { epoch = receipt.Epoch, changes = new[] { next } }));
+            Assert.AreEqual(3L, appended.Operations.Single().Position);
+            var tail = await ReadJsonAsync<DownloadPage>(await client.GetAsync(path + $"?epoch={receipt.Epoch:D}&after=2"));
+            Assert.AreEqual(next.OperationId, tail.Entries.Single().Envelope.OperationId);
+        }
+        finally
+        {
+            await RunPostgresToolAsync(container, ["dropdb", "-U", user, "--", restored]);
+        }
+    }
+
+    [TestMethod]
     public async Task InvalidEnvelopesAndOversizedRequestsAreRejected()
     {
         using var owner = await RegisterAsync("owner");
@@ -257,10 +347,43 @@ public sealed class PostgreSqlApiTests
         Assert.AreEqual(HttpStatusCode.OK, (await owner.Client.GetAsync("/health/ready")).StatusCode);
     }
 
-    private WebApplicationFactory<Program> CreateFactory(bool registration) => new WebApplicationFactory<Program>()
+    private static async Task RunPostgresToolAsync(string container, string[] arguments, Stream? input = null, Stream? output = null)
+    {
+        var startInfo = new ProcessStartInfo("docker")
+        {
+            RedirectStandardInput = input is not null,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in new[] { "exec", "-i", container }.Concat(arguments))
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+        using var process = Process.Start(startInfo)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+        var stdout = process.StandardOutput.BaseStream.CopyToAsync(output ?? Stream.Null, timeout.Token);
+        try
+        {
+            if (input is not null)
+            {
+                await input.CopyToAsync(process.StandardInput.BaseStream, timeout.Token);
+                process.StandardInput.Close();
+            }
+            await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(timeout.Token));
+            Assert.AreEqual(0, process.ExitCode, await stderr);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
+    }
+
+    private WebApplicationFactory<Program> CreateFactory(bool registration, string? restoredConnection = null) =>
+        new WebApplicationFactory<Program>()
         .WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("ConnectionStrings:PostgreSql", testConnection);
+            builder.UseSetting("ConnectionStrings:PostgreSql", restoredConnection ?? testConnection);
             builder.UseSetting("Registration:Enabled", registration.ToString());
             builder.ConfigureServices(services => services.AddDataProtection().UseEphemeralDataProtectionProvider());
             builder.ConfigureLogging(logging => logging.AddProvider(logs));

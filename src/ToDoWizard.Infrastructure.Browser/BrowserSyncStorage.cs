@@ -12,7 +12,8 @@ public sealed record BootstrapRecord(OperationEnvelope Envelope, bool ImportGues
 public sealed record BootstrapSeed(BrowserJournal Journal, SyncOperation Operation);
 
 public sealed record BrowserJournal(Guid? Epoch,
-    [property: JsonConverter(typeof(DecimalInt64Converter))] long Cursor);
+    [property: JsonConverter(typeof(DecimalInt64Converter))] long Cursor,
+    [property: JsonConverter(typeof(DecimalInt64Converter))] long SnapshotPosition = 0);
 
 public sealed record BrowserSyncSnapshot(long Stamp, BrowserJournal Journal, BrowserOutboxEntry[] Pending,
     SyncOperation[] Operations);

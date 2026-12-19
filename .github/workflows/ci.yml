@@ -38,6 +38,7 @@ jobs:
       - name: .NET tests
         env:
           TDW_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=todowizard_test;Username=postgres;Password=todowizard-ci
+          TDW_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: dotnet test ToDoWizard.slnx --configuration Release --no-build
       - name: Publish PWA
         run: dotnet publish src/ToDoWizard.Web --configuration Release --no-restore

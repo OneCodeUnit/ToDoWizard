@@ -42,6 +42,8 @@ public sealed class BrowserSynchronization : IAsyncDisposable
     public string? RecoveryCode { get; private set; }
     public string Status { get; private set; } = "Сохранено локально";
     public string? Error { get; private set; }
+    public string? SnapshotMessage { get; private set; }
+    public bool JournalChanged { get; private set; }
 
     public Task InspectAsync() => ExecuteAsync(async token =>
     {
@@ -127,6 +129,10 @@ public sealed class BrowserSynchronization : IAsyncDisposable
         var envelope = first.Entries.IsEmpty ? local?.Envelope : first.Entries[0].Envelope;
         if (envelope is null)
         {
+            if (await store.HasVaultProfileAsync(session.VaultId) == true)
+            {
+                throw new RestoredJournalMismatchException();
+            }
             CanInitialize = true;
             return;
         }
@@ -166,6 +172,28 @@ public sealed class BrowserSynchronization : IAsyncDisposable
         retryAt = default;
         Wake();
     }
+
+    public Task PublishSnapshotAsync() => ExecuteAsync(async token =>
+    {
+        SnapshotMessage = null;
+        if (key is null || JournalChanged) return;
+        if (Profile.Pending != 0 || Status != "Синхронизировано")
+        {
+            SnapshotMessage = "Дождитесь завершения синхронизации, чтобы создать снимок.";
+            return;
+        }
+        SnapshotMessage = await exchange.PublishSnapshotAsync(Profile, key, token)
+            ? "Зашифрованный снимок сохранён."
+            : "Для этого объёма данных восстановление выполняется по журналу.";
+    });
+
+    public Task RebindAfterRestoreAsync() => ExecuteAsync(async token =>
+    {
+        if (key is null || !JournalChanged) return;
+        await exchange.RebindAfterRestoreAsync(Profile, key, token);
+        JournalChanged = false;
+        Retry();
+    });
 
     public async ValueTask DisposeAsync()
     {
@@ -246,6 +274,7 @@ public sealed class BrowserSynchronization : IAsyncDisposable
         {
             Error = Describe(exception);
             if (exception is BrowserSyncApiException { Code: "vault_initialized" }) CanInitialize = false;
+            if (exception is BrowserSyncApiException { Code: "journal_changed" }) JournalChanged = true;
             if (exception is BrowserSyncApiException { Status: HttpStatusCode.Unauthorized, Code: "unauthorized" }) ResetSession();
         }
         finally
@@ -266,7 +295,8 @@ public sealed class BrowserSynchronization : IAsyncDisposable
     private async Task InspectJournalAsync(BrowserSession session, CancellationToken token)
     {
         var first = await ReadFirstAsync(session, token);
-        CanInitialize = first.Entries.IsEmpty && await store.ReadBootstrapAsync(session.VaultId) is null;
+        CanInitialize = first.Entries.IsEmpty && await store.HasVaultProfileAsync(session.VaultId) != true &&
+            await store.ReadBootstrapAsync(session.VaultId) is null;
     }
 
     private async Task<DownloadPage> ReadFirstAsync(BrowserSession session, CancellationToken token)
@@ -320,6 +350,8 @@ public sealed class BrowserSynchronization : IAsyncDisposable
         Session = null;
         accountName = null;
         CanInitialize = false;
+        JournalChanged = false;
+        SnapshotMessage = null;
         blocked = false;
         failures = 0;
         retryAt = default;
@@ -360,12 +392,14 @@ public sealed class BrowserSynchronization : IAsyncDisposable
             blocked = true;
         }
         Error = Describe(exception);
+        if (exception is BrowserSyncApiException { Code: "journal_changed" }) JournalChanged = true;
         Status = Profile.Pending != 0 ? "Ожидает отправки" : "Ошибка синхронизации";
     }
 
     private static bool IsExpected(Exception exception, CancellationToken token) =>
         exception is BrowserSyncApiException or HttpRequestException or TaskStoreException or SyncProtocolException or
-            CryptographicException or JsonException || exception is OperationCanceledException && !token.IsCancellationRequested;
+            RestoredJournalMismatchException or CryptographicException or JsonException ||
+            exception is OperationCanceledException && !token.IsCancellationRequested;
 
     private static string Describe(Exception exception) => exception switch
     {
@@ -378,6 +412,8 @@ public sealed class BrowserSynchronization : IAsyncDisposable
         BrowserSyncApiException { Code: "device_revoked" } => "Доступ этого устройства отозван.",
         BrowserSyncApiException { Code: "vault_initialized" } => "Хранилище уже настроено. Введите его ключ восстановления.",
         BrowserSyncApiException { Code: "journal_changed" } => "Серверный журнал изменился. Локальные данные сохранены.",
+        RestoredJournalMismatchException =>
+            "В резервной копии отсутствуют подтверждённые изменения этого профиля. Локальные данные и очередь сохранены.",
         BrowserSyncApiException { Status: HttpStatusCode.TooManyRequests } => "Слишком много запросов. Повторите позже.",
         BrowserSyncApiException { Code: "invalid_credentials" } => "Проверьте имя пользователя и пароль.",
         BrowserSyncApiException { Status: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => "Сессия завершена. Войдите снова.",

@@ -67,7 +67,19 @@
     }
     @if (Sync.IsUnlocked)
     {
-        <button type="button" class="secondary" disabled="@busy" @onclick="Sync.Retry">Синхронизировать сейчас</button>
+        @if (Sync.JournalChanged)
+        {
+            <button type="button" class="secondary" disabled="@busy" @onclick="RebindAfterRestore">Проверить восстановленный журнал</button>
+        }
+        else
+        {
+            <button type="button" class="secondary" disabled="@busy" @onclick="Sync.Retry">Синхронизировать сейчас</button>
+            <button type="button" class="secondary" disabled="@busy" @onclick="PublishSnapshot">Создать снимок</button>
+        }
+        @if (Sync.SnapshotMessage is { } snapshotMessage)
+        {
+            <p class="muted" role="status">@snapshotMessage</p>
+        }
     }
     @if ((Sync.Profile.VaultId is not null || Sync.Session is not null) && Sync.RecoveryCode is null)
     {
@@ -110,6 +122,8 @@
     private Task BeginSetup() => Run(Sync.BeginSetupAsync);
     private Task CancelSetup() => Run(Sync.CancelSetupAsync);
     private Task Logout() => Run(Sync.LogoutAsync);
+    private Task PublishSnapshot() => Run(Sync.PublishSnapshotAsync);
+    private Task RebindAfterRestore() => Run(Sync.RebindAfterRestoreAsync);
     private Task Confirm() => Run(async () =>
     {
         var submitted = enteredCode;
