@@ -37,6 +37,7 @@ public sealed partial class TaskBoard
     private string search = "";
     private string sort = "position";
     private bool settingsOpen;
+    private bool mobileNavigationOpen;
     private bool showOrphans;
     private bool loading = true;
     private bool writing;
@@ -247,9 +248,16 @@ public sealed partial class TaskBoard
     {
         showOrphans = false;
         search = "";
+        mobileNavigationOpen = false;
         settingsOpen = false;
         ClearEditors();
         error = storageAvailable ? null : error;
+    }
+
+    private void ClearSearch()
+    {
+        search = "";
+        focusTarget = "heading";
     }
 
     private void SearchChanged()
@@ -304,6 +312,7 @@ public sealed partial class TaskBoard
         }
 
         settingsOpen = false;
+        mobileNavigationOpen = false;
         taskDraft = null;
         error = null;
         listDraft = new ListDraft(original);
@@ -318,6 +327,7 @@ public sealed partial class TaskBoard
         }
 
         listDraft = null;
+        mobileNavigationOpen = false;
         error = null;
         var targetList = original?.Value.ListId ?? listId ?? Lists.FirstOrDefault()?.Value.Id ?? Guid.Empty;
         var due = original?.Value.Due;

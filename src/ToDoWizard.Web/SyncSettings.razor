@@ -1,10 +1,16 @@
 @using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
 @using ToDoWizard.Infrastructure.Browser
 @implements IDisposable
 @inject BrowserSynchronization Sync
+@inject IJSRuntime JS
 
 <section class="settings-panel sync-settings" aria-label="Синхронизация">
     <h2>Синхронизация</h2>
+    @if (!Sync.IsUnlocked)
+    {
+        <p class="muted">Подключение: 1. Войдите или создайте аккаунт. 2. Сохраните ключ восстановления. 3. Подтвердите ключ.</p>
+    }
     <p class="muted" role="status">@Sync.Status</p>
     @if (Sync.Profile.Name is { Length: > 0 } profileName)
     {
@@ -20,6 +26,8 @@
             <label>Ключ восстановления
                 <input value="@recoveryCode" readonly autocomplete="off" spellcheck="false" />
             </label>
+            <button type="button" class="secondary" @onclick="CopyRecoveryCode">Скопировать ключ</button>
+            @if (copyMessage is not null) { <p class="muted" role="status">@copyMessage</p> }
             <p class="muted">Сохраните ключ вне приложения. Он понадобится на других устройствах и после закрытия вкладки.</p>
             <label>Повторите сохранённый ключ
                 <input type="password" @bind="enteredCode" required autocomplete="off" spellcheck="false" />
@@ -74,6 +82,7 @@
         else
         {
             <button type="button" class="secondary" disabled="@busy" @onclick="Sync.Retry">Синхронизировать сейчас</button>
+            <p class="muted">Зашифрованный снимок сохраняет состояние синхронизированных данных на сервере и помогает при восстановлении.</p>
             <button type="button" class="secondary" disabled="@busy" @onclick="PublishSnapshot">Создать снимок</button>
         }
         @if (Sync.SnapshotMessage is { } snapshotMessage)
@@ -88,6 +97,20 @@
 </section>
 
 @code {
+    private string? copyMessage;
+    private async Task CopyRecoveryCode()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Sync.RecoveryCode);
+            copyMessage = "Ключ скопирован.";
+        }
+        catch (JSException)
+        {
+            copyMessage = "Не удалось скопировать ключ. Выделите и скопируйте его вручную.";
+        }
+    }
+
     private string name = "";
     private string password = "";
     private string deviceName = "Браузер";

@@ -1,7 +1,7 @@
 @implements IAsyncDisposable
 
 <div class="board" data-theme="@workspace.Theme">
-    <aside class="board-sidebar" aria-label="Навигация">
+    <aside id="board-navigation" class="board-sidebar @(mobileNavigationOpen ? "mobile-open" : "")" aria-label="Навигация">
         <div class="brand"><span class="brand-mark"><Glyph Name="check" /></span><span>ToDoWizard</span></div>
 
         <label class="search-box">
@@ -48,9 +48,10 @@
 
     <main class="board-main" style="--view-color: @(SelectedList?.Value.Color ?? (overview switch { TaskOverview.Today => "#0a84ff", TaskOverview.Scheduled => "#ff453a", TaskOverview.Completed => "#82919a", _ => "var(--text)" }))">
         <div class="top-bar">
+            <button type="button" class="secondary mobile-menu-toggle" aria-controls="board-navigation" aria-expanded="@mobileNavigationOpen" @onclick="() => mobileNavigationOpen = !mobileNavigationOpen">☰ Меню</button>
             @if (!settingsOpen && workspace.Lists.Length > 0 && overview != TaskOverview.Completed)
             {
-                <button type="button" class="icon-button add-task" aria-label="Новая задача" title="Новая задача" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /></button>
+                <button type="button" class="primary add-task" disabled="@CannotWrite" @onclick="() => BeginTask(null)"><Glyph Name="plus" /> Новая задача</button>
             }
         </div>
         @if (error is not null)
@@ -75,6 +76,7 @@
                     <option value="light">Светлая</option>
                     <option value="dark">Тёмная</option>
                 </select>
+                <p class="muted">Попросите браузер сохранять данные приложения постоянно, чтобы снизить риск их автоматического удаления.</p>
                 <button class="secondary" type="button" @onclick="RequestPersistence" disabled="@CannotWrite">Запросить постоянное хранение</button>
                 @if (persistenceMessage is not null)
                 {
@@ -141,6 +143,9 @@
         {
             <form class="editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault>
                 <label>Название задачи <input @ref="taskTitleInput" @bind="taskForm.Title" required maxlength="@TaskItem.MaxTitleLength" /></label>
+                <label>Дата <input type="date" @bind="taskForm.Date" /></label>
+                <details class="task-extra" open="@(taskForm.Original is not null)">
+                    <summary>Дополнительно <span class="muted">Список, заметка, время и повторение</span></summary>
                 <label>Заметка <textarea @bind="taskForm.Note" maxlength="@TaskItem.MaxNoteLength" rows="3"></textarea></label>
                 @if (taskForm.Original?.AlternateNotes is { Length: > 0 } alternatives)
                 {
@@ -164,7 +169,6 @@
                             <option value="@list.Value.Id">@list.Value.Name</option>
                         }
                     </select></label>
-                    <label>Дата <input type="date" @bind="taskForm.Date" /></label>
                     <label>Время <input type="time" @bind="taskForm.Time" /></label>
                 </div>
                 <label class="checkbox-field"><input type="checkbox" @bind="taskForm.Important" /> Важная задача</label>
@@ -203,6 +207,7 @@
                         }
                     }
                 }
+                </details>
                 <div class="editor-actions">
                     <button class="primary" type="submit" disabled="@(CannotWrite || taskForm.ListId == Guid.Empty)">Сохранить задачу</button>
                     <button class="secondary" type="button" @onclick="CloseEditors">Отмена</button>
@@ -224,7 +229,22 @@
             var tasks = VisibleTasks().ToArray();
             @if (tasks.Length == 0)
             {
-                <p class="message muted">@(IsSearching ? "Ничего не найдено." : "Здесь пока нет задач.")</p>
+                <section class="empty contextual-empty">
+                    @if (IsSearching)
+                    {
+                        <h2>Ничего не найдено</h2><p>Попробуйте другой запрос или очистите поиск.</p>
+                        <button class="secondary" type="button" @onclick="ClearSearch">Очистить поиск</button>
+                    }
+                    else
+                    {
+                        <h2>@(overview == TaskOverview.Today ? "На сегодня задач нет" : overview == TaskOverview.Completed ? "Пока нет завершённых задач" : "Здесь пока нет задач")</h2>
+                        @if (workspace.Lists.Length > 0 && overview != TaskOverview.Completed && taskDraft is null && listDraft is null)
+                        {
+                            <p>Добавьте задачу, чтобы начать.</p>
+                            <button class="primary" type="button" disabled="@CannotWrite" @onclick="() => BeginTask(null)">Создать задачу</button>
+                        }
+                    }
+                </section>
             }
             else
             {

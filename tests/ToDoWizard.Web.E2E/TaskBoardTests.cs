@@ -33,6 +33,7 @@ public sealed class TaskBoardTests
         await page.Button("Новая задача").ClickAsync();
         await Expect(page.GetByLabel("Название задачи")).ToBeFocusedAsync();
         await page.GetByLabel("Название задачи").FillAsync("Купить книги");
+        await page.Locator(".task-extra summary").ClickAsync();
         await page.GetByLabel("Заметка").FillAsync("Проверить каталог");
         await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2026-11-30");
         await page.GetByLabel("Время", new() { Exact = true }).FillAsync("08:30");
@@ -85,6 +86,10 @@ public sealed class TaskBoardTests
         await page.Button("Новая задача").ClickAsync();
         await Expect(page.GetByLabel("Название задачи")).ToBeFocusedAsync();
         await AssertMobileWidthAsync();
+        await page.Button("Отмена").ClickAsync();
+        await Expect(page.Navigation("Мои списки")).ToBeHiddenAsync();
+        await page.Button("☰ Меню").ClickAsync();
+        await Expect(page.Navigation("Мои списки")).ToBeVisibleAsync();
     }
 
     [TestMethod]
@@ -96,6 +101,7 @@ public sealed class TaskBoardTests
         await page.Button("Новая задача").ClickAsync();
         await page.GetByLabel("Название задачи").FillAsync("Полить растения");
         await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-01-31");
+        await page.Locator(".task-extra summary").ClickAsync();
         await page.GetByLabel("Повторение", new() { Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "По неделям" });
         await page.Checkbox("Понедельник").CheckAsync();
         await page.Checkbox("Среда").CheckAsync();
@@ -142,6 +148,7 @@ public sealed class TaskBoardTests
 
     private async Task AddListAsync(string name)
     {
+        if (await page.Button("☰ Меню").IsVisibleAsync()) await page.Button("☰ Меню").ClickAsync();
         await page.Button("Новый список").ClickAsync();
         var field = page.GetByLabel("Название списка");
         await Expect(field).ToBeFocusedAsync();

@@ -210,20 +210,20 @@
 /* Reminders-inspired workspace */
 .board {
   --bg: #f8f8fa; --panel: #fff; --sidebar: #ededf0; --text: #222226;
-  --muted: #77777d; --line: #d6d6da; --accent: #087bf5; --accent-bg: #e2e7ed;
+  --muted: #77777d; --line: #d6d6da; --accent: #0965c5; --accent-bg: #e2e7ed;
   --on-accent: #fff; --danger: #e63935; --focus: #087bf5;
   grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr);
   font-family: "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .board[data-theme="dark"] {
   --bg: #1c1c1e; --panel: #303033; --sidebar: #242428; --text: #f0f0f2;
-  --muted: #98989d; --line: #39393d; --accent: #0a84ff; --accent-bg: #36363a;
+  --muted: #98989d; --line: #39393d; --accent: #0965c5; --accent-bg: #36363a;
   --on-accent: #fff; --danger: #ff453a; --focus: #64adff;
 }
 @media (prefers-color-scheme: dark) {
   .board[data-theme="system"] {
     --bg: #1c1c1e; --panel: #303033; --sidebar: #242428; --text: #f0f0f2;
-    --muted: #98989d; --line: #39393d; --accent: #0a84ff; --accent-bg: #36363a;
+    --muted: #98989d; --line: #39393d; --accent: #0965c5; --accent-bg: #36363a;
     --on-accent: #fff; --danger: #ff453a; --focus: #64adff; color-scheme: dark;
   }
 }
@@ -277,4 +277,22 @@
   .overview-menu .overview-tile { min-height: 4.2rem; }
   .board-main { padding: 1rem 1rem 2rem; }
   .top-bar { margin-bottom: .8rem; }
+}
+
+/* Compact task creation and mobile navigation */
+.mobile-menu-toggle { display: none; }
+.top-bar .add-task { display: inline-flex; align-items: center; gap: .45rem; border-radius: .55rem; background: var(--accent); }
+.add-task svg { width: 1rem; height: 1rem; }
+
+.task-extra > summary { cursor: pointer; padding: .6rem 0; font-weight: 600; }
+.task-extra > summary .muted { display: block; font-size: .85rem; font-weight: 400; }
+.task-extra[open] > :not(summary) { margin-top: .8rem; }
+.overview-menu .overview-tile { background: #1762ab; }
+.overview-menu .overview-scheduled { background: #a83e42; }
+.overview-menu .overview-all { background: #444448; }
+.overview-menu .overview-completed { background: #59646a; }
+@media (max-width: 720px) {
+  .board-sidebar:not(.mobile-open) { display: none; }
+  .mobile-menu-toggle { display: inline-flex; margin-inline-end: auto; }
+  .top-bar { justify-content: space-between; }
 }
