@@ -28,7 +28,7 @@ public sealed class VaultProjection
             return null;
         }
 
-        return new SyncedTask(task, FindList(task.ListId) is null, state.Notes.Read());
+        return new SyncedTask(task, FindList(task.ListId) is null, state.NoteHeads());
     }
 
     public TaskList? FindList(Guid id) => lists.GetValueOrDefault(id)?.Materialize(id);
@@ -72,32 +72,57 @@ public sealed class VaultProjection
         public Field<DueChange>? Due { get; init; }
         public Field<bool>? Important { get; init; }
         public Field<CompletionChange>? Completion { get; init; }
+        public Field<RecurrenceChange>? Recurrence { get; init; }
+        public Field<TaskPatch>? Occurrence { get; init; }
+        public bool Advanced { get; init; }
         public NoteState Notes { get; init; } = NoteState.Empty;
         public LogicalVersion? Deleted { get; init; }
 
         public TaskState Delete(LogicalVersion version) => new() { Deleted = LatestDeletion(Deleted, version) };
 
-        public TaskState Merge(LogicalVersion version, TaskPatch patch) => Deleted is not null ? this : this with
+        public TaskState Merge(LogicalVersion version, TaskPatch patch)
         {
-            Title = patch.Title is { } title ? MergeField(Title, version, title) : Title,
-            Placement = patch.Placement is { } placement ? MergeField(Placement, version, placement) : Placement,
-            Due = patch.Due is { } due ? MergeField(Due, version, due) : Due,
-            Important = patch.Important is { } important ? MergeField(Important, version, important) : Important,
-            Completion = patch.Completion is { } completion ? MergeField(Completion, version, completion) : Completion,
-            Notes = patch.Note is { } note ? Notes.Merge(version, note) : Notes,
-        };
+            if (Deleted is not null) return this;
+
+            // Concurrent creation can choose a newer baseline, while all edits to the occurrence take precedence.
+            if (patch.PredecessorId.HasValue)
+            {
+                return this with { Occurrence = MergeField(Occurrence, version, patch), Advanced = Advanced || patch.Advanced };
+            }
+            return this with
+            {
+                Title = patch.Title is { } title ? MergeField(Title, version, title) : Title,
+                Placement = patch.Placement is { } placement ? MergeField(Placement, version, placement) : Placement,
+                Due = patch.Due is { } due ? MergeField(Due, version, due) : Due,
+                Important = patch.Important is { } important ? MergeField(Important, version, important) : Important,
+                Completion = patch.Completion is { } completion ? MergeField(Completion, version, completion) : Completion,
+                Recurrence = patch.Recurrence is { } recurrence ? MergeField(Recurrence, version, recurrence) : Recurrence,
+                Advanced = Advanced || patch.Advanced,
+                Notes = patch.Note is { } note ? Notes.Merge(version, note) : Notes,
+            };
+        }
+
+        public ImmutableArray<NoteVersion> NoteHeads() => Notes.Heads.IsEmpty && Occurrence is { } baseline
+            ? [new NoteVersion(baseline.Version, baseline.Value.Note!.Text)] : Notes.Read();
 
         public TaskItem? Materialize(Guid id)
         {
-            if (Deleted is not null || Title is null || Placement is null || Due is null || Important is null ||
-                Completion is null || Notes.Heads.IsEmpty)
+            var baseline = Occurrence?.Value;
+            var title = Title?.Value ?? baseline?.Title;
+            var placement = Placement?.Value ?? baseline?.Placement;
+            var due = Due?.Value ?? baseline?.Due;
+            var important = Important?.Value ?? baseline?.Important;
+            var completion = Completion?.Value ?? baseline?.Completion;
+            var note = Notes.Heads.IsEmpty ? baseline?.Note?.Text : Notes.Heads.Last().Value;
+            if (Deleted is not null || title is null || placement is null || due is null ||
+                important is null || completion is null || note is null)
             {
                 return null;
             }
 
-            var placement = Placement.Value;
-            return new TaskItem(id, placement.ListId, Title.Value, Notes.Heads.Last().Value, Due.Value.Value,
-                Important.Value, placement.Position, Completion.Value.Value);
+            var recurrence = Recurrence?.Value ?? baseline?.Recurrence;
+            return new TaskItem(id, placement.ListId, title, note, due.Value, important.Value, placement.Position,
+                completion.Value, recurrence?.Value, baseline?.PredecessorId, Advanced);
         }
     }
 

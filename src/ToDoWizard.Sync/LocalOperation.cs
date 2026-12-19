@@ -26,15 +26,20 @@ public static class LocalOperation
             return new(EntityKind.Task, id, Delete: true);
         }
 
+        var predecessor = before is null ? after.PredecessorId : null;
         var patch = new TaskPatch(
             before?.Title != after.Title ? after.Title : null,
             before?.Note != after.Note
-                ? new NoteChange(after.Note, observed is { NoteHeads.IsEmpty: false } ? [observed.NoteHeads[0].Version] : [])
+                ? new NoteChange(after.Note, predecessor is null && observed is { NoteHeads.IsEmpty: false }
+                    ? [observed.NoteHeads[0].Version] : [])
                 : null,
             before?.ListId != after.ListId || before.Position != after.Position ? new(after.ListId, after.Position) : null,
             before is null || before.Due != after.Due ? new DueChange(after.Due) : null,
             before?.IsImportant != after.IsImportant ? after.IsImportant : null,
-            before is null || before.CompletedAt != after.CompletedAt ? new CompletionChange(after.CompletedAt) : null);
+            before is null || before.CompletedAt != after.CompletedAt ? new CompletionChange(after.CompletedAt) : null,
+            before?.Recurrence != after.Recurrence || predecessor.HasValue ? new RecurrenceChange(after.Recurrence) : null,
+            predecessor,
+            after.HasAdvanced && before?.HasAdvanced != true);
         return patch == new TaskPatch() ? null : new(EntityKind.Task, id, Task: patch);
     }
 }

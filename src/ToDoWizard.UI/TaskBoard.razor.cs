@@ -16,6 +16,16 @@ public sealed partial class TaskBoard
         (TaskOverview.All, "Все задачи", "list"),
         (TaskOverview.Completed, "Завершено", "check"),
     ];
+    private static readonly (RecurrenceDays Day, string Label)[] Weekdays =
+    [
+        (RecurrenceDays.Monday, "Понедельник"),
+        (RecurrenceDays.Tuesday, "Вторник"),
+        (RecurrenceDays.Wednesday, "Среда"),
+        (RecurrenceDays.Thursday, "Четверг"),
+        (RecurrenceDays.Friday, "Пятница"),
+        (RecurrenceDays.Saturday, "Суббота"),
+        (RecurrenceDays.Sunday, "Воскресенье"),
+    ];
 
     private readonly CancellationTokenSource stopped = new();
     private TaskWorkspace workspace = new([], [], "system");
@@ -199,6 +209,10 @@ public sealed partial class TaskBoard
         {
             error = "Проверьте название и срок. Если местное время пропущено или повторяется, выберите другое.";
         }
+        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            error = "Часовой пояс повторения недоступен. Измените дату и время серии.";
+        }
         finally
         {
             writing = false;
@@ -355,6 +369,28 @@ public sealed partial class TaskBoard
             : workspace.Tasks.Where(item => item.Value.ListId == form.ListId).Select(item => item.Value.Position).DefaultIfEmpty(-1).Max() + 1;
         var task = previous?.Edit(form.Title, form.Note, due, form.Important).MoveTo(form.ListId, position)
             ?? TaskItem.Create(form.ListId, form.Title, position, form.Note, due, form.Important);
+        if (form.ShowRecurrence)
+        {
+            if (form.Frequency == RecurrenceFrequency.None)
+            {
+                task = task.SetRecurrence(null);
+            }
+            else
+            {
+                var keepSchedule = previous?.Recurrence is not null && due == previous.Due;
+                var days = form.Frequency == RecurrenceFrequency.Weekly ? form.Days : RecurrenceDays.None;
+                try
+                {
+                    task = task.SetRecurrence(TaskRecurrence.Configure(task, form.Frequency, form.Interval, days,
+                        form.EndDate, keepSchedule));
+                }
+                catch (ArgumentException)
+                {
+                    error = "Проверьте дату начала, интервал, дни недели и дату окончания повторения.";
+                    return;
+                }
+            }
+        }
 
         await Store.SaveTaskAsync(task, form.Original?.Revision, workspace.ProfileToken);
         CloseEditors();
@@ -363,9 +399,15 @@ public sealed partial class TaskBoard
 
     private Task ToggleCompleted(Versioned<TaskItem> entry) => Write(async () =>
     {
-        var updated = entry.Value.IsCompleted ? entry.Value.Reopen() : entry.Value.Complete(Clock);
-        await Store.SaveTaskAsync(updated, entry.Revision, workspace.ProfileToken);
-        if (taskDraft?.Original?.Value.Id == updated.Id)
+        if (entry.Value.IsCompleted)
+        {
+            await Store.SaveTaskAsync(entry.Value.Reopen(), entry.Revision, workspace.ProfileToken);
+        }
+        else
+        {
+            await Store.SaveCompletionAsync(entry.Value.CompleteOccurrence(Clock), entry.Revision, workspace.ProfileToken);
+        }
+        if (taskDraft?.Original?.Value.Id == entry.Value.Id)
         {
             CloseEditors();
         }
@@ -375,8 +417,7 @@ public sealed partial class TaskBoard
     {
         var token = workspace.ProfileToken;
         var task = entry.Value;
-        var restored = workspace.IsSyncedProfile ? new TaskItem(Guid.NewGuid(), task.ListId, task.Title, task.Note,
-            task.Due, task.IsImportant, task.Position, task.CompletedAt) : task;
+        var restored = workspace.IsSyncedProfile ? task.RestoreAsCopy() : task;
         await Store.DeleteTaskAsync(task.Id, entry.Revision, token);
         undo = ("Задача удалена.", () => Store.RestoreTaskAsync(restored, token));
         CloseEditors();
@@ -433,7 +474,16 @@ public sealed partial class TaskBoard
 
     private string ListName(Guid id) => workspace.Lists.FirstOrDefault(item => item.Value.Id == id)?.Value.Name ?? "Без списка";
     private string FormatDue(TaskDue due) => due.Date?.ToString("d MMM yyyy", Russian) ?? FormatInstant(due.Instant!.Value);
+    private static string DueIso(TaskDue due) => due.Date?.ToString("O", CultureInfo.InvariantCulture)
+        ?? due.Instant!.Value.ToString("O", CultureInfo.InvariantCulture);
     private string FormatInstant(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, zone).ToString("d MMM yyyy, HH:mm", Russian);
+    private static string RecurrenceLabel(RecurrenceFrequency frequency) => frequency switch
+    {
+        RecurrenceFrequency.Daily => "По дням",
+        RecurrenceFrequency.Weekly => "По неделям",
+        RecurrenceFrequency.Monthly => "По месяцам",
+        _ => "",
+    };
 
     private sealed class ListDraft(Versioned<TaskList>? original)
     {
@@ -454,6 +504,17 @@ public sealed partial class TaskBoard
         public bool Important { get; set; } = original?.Value.IsImportant ?? false;
         public DateOnly? Date { get; set; } = date;
         public TimeOnly? Time { get; set; } = time;
+        public bool HasRecurrence => Original?.Value.Recurrence is not null;
+        public bool CanChangeSeries => Original?.Value is not ({ IsCompleted: true } or { HasAdvanced: true });
+        public bool EditFuture { get; set; }
+        public bool ShowRecurrence => CanChangeSeries && (!HasRecurrence || EditFuture);
+        public RecurrenceFrequency Frequency { get; set; } = original?.Value.Recurrence?.Frequency ?? RecurrenceFrequency.None;
+        public int Interval { get; set; } = original?.Value.Recurrence?.Interval ?? 1;
+        public RecurrenceDays Days { get; private set; } = original?.Value.Recurrence?.Days ??
+            (date.HasValue ? TaskRecurrence.DayFlag(date.Value.DayOfWeek) : RecurrenceDays.None);
+        public DateOnly? EndDate { get; set; } = original?.Value.Recurrence?.EndDate;
+
+        public void SetDay(RecurrenceDays day, bool selected) => Days = selected ? Days | day : Days & ~day;
 
         public TaskDue? GetDue(TimeZoneInfo zone)
         {

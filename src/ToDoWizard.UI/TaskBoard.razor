@@ -168,6 +168,41 @@
                     <label>Время <input type="time" @bind="taskForm.Time" /></label>
                 </div>
                 <label class="checkbox-field"><input type="checkbox" @bind="taskForm.Important" /> Важная задача</label>
+                @if (taskForm.HasRecurrence && taskForm.CanChangeSeries)
+                {
+                    <label class="checkbox-field"><input type="checkbox" @bind="taskForm.EditFuture" /> Изменить этот и следующие экземпляры</label>
+                }
+                @if (taskForm.ShowRecurrence)
+                {
+                    <label><span id="task-recurrence-label">Повторение</span>
+                        <select aria-labelledby="task-recurrence-label" @bind="taskForm.Frequency">
+                            <option value="@RecurrenceFrequency.None">Нет</option>
+                            <option value="@RecurrenceFrequency.Daily">По дням</option>
+                            <option value="@RecurrenceFrequency.Weekly">По неделям</option>
+                            <option value="@RecurrenceFrequency.Monthly">По месяцам</option>
+                        </select>
+                    </label>
+                    @if (taskForm.Frequency != RecurrenceFrequency.None)
+                    {
+                        <div class="field-row">
+                            <label>Интервал повторения <input type="number" @bind="taskForm.Interval" min="1" max="@TaskRecurrence.MaxInterval" required /></label>
+                            <label>Повторять до <input type="date" @bind="taskForm.EndDate" /></label>
+                        </div>
+                        @if (taskForm.Frequency == RecurrenceFrequency.Weekly)
+                        {
+                            <fieldset class="recurrence-days">
+                                <legend>Дни недели</legend>
+                                @foreach (var (day, label) in Weekdays)
+                                {
+                                    <label class="checkbox-field">
+                                        <input type="checkbox" checked="@((taskForm.Days & day) != 0)"
+                                               @onchange="args => taskForm.SetDay(day, args.Value is true)" /> @label
+                                    </label>
+                                }
+                            </fieldset>
+                        }
+                    }
+                }
                 <div class="editor-actions">
                     <button class="primary" type="submit" disabled="@(CannotWrite || taskForm.ListId == Guid.Empty)">Сохранить задачу</button>
                     <button class="secondary" type="button" @onclick="CloseEditors">Отмена</button>
@@ -207,7 +242,11 @@
                                 @if (task.Note.Length > 0) { <span class="task-note">@task.Note</span> }
                                 <span class="task-meta">
                                     @if (listId is null || IsSearching) { <span>@ListName(task.ListId)</span> }
-                                    @if (task.Due is { } due) { <span class="@(calendar.IsOverdue(task) ? "overdue" : null)">@FormatDue(due)</span> }
+                                    @if (task.Due is { } due)
+                                    {
+                                        <time datetime="@DueIso(due)" class="@(calendar.IsOverdue(task) ? "overdue" : null)">@FormatDue(due)</time>
+                                    }
+                                    @if (task.Recurrence is { } recurrence) { <span>Повторение · @RecurrenceLabel(recurrence.Frequency)</span> }
                                     @if (task.CompletedAt is { } completed) { <span>Завершено @FormatInstant(completed)</span> }
                                 </span>
                             </button>

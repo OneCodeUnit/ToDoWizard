@@ -1,5 +1,6 @@
 const databaseName = "ToDoWizard";
-const schemaVersion = 3;
+// Version 4 closes older tabs before they can write rows containing recurrence fields.
+const schemaVersion = 4;
 const changeKey = "ToDoWizard:local-change";
 const workspaceStores = ["lists", "tasks", "settings"];
 const syncStores = [...workspaceStores, "outbox", "appliedOperations", "syncState"];
@@ -100,7 +101,7 @@ function withProfile(tx, token, abort, read) {
   };
 }
 
-function writeChange(db, store, id, value, expectedRevision, operationId, token, restore) {
+function writeChange(db, store, id, value, expectedRevision, operationId, token, restore, next) {
   return transaction(db, [...workspaceStores, "outbox", "syncState"], "readwrite", (tx, finish, abort) => {
     withProfile(tx, token, abort, (profile) => {
       const scope = scopeOf(profile);
@@ -110,6 +111,8 @@ function writeChange(db, store, id, value, expectedRevision, operationId, token,
       const current = records.get(key);
       const list = store === "tasks" && value ? tx.objectStore("lists").getKey(scopedKey(scope, value.listId)) : null;
       const listSize = store === "lists" && !value ? tx.objectStore("tasks").index("byScopeList").count([scope, id]) : null;
+      const nextKey = next ? scopedKey(scope, next.id) : null;
+      const existingNext = nextKey ? records.getKey(nextKey) : null;
       const counter = state.get("localRevision");
 
       counter.onsuccess = () => {
@@ -129,12 +132,21 @@ function writeChange(db, store, id, value, expectedRevision, operationId, token,
 
         try {
           const revision = (counter.result ?? 0) + 1;
+          const outbox = tx.objectStore("outbox");
           if (value) records.put({ id: key, scope, value, revision, alternateNotes: before?.alternateNotes });
           else records.delete(key);
-          tx.objectStore("outbox").add({
+          outbox.add({
             id: operationId, scope, revision, store, entityId: id, before: before?.value ?? null, after: value,
           });
-          state.put(revision, "localRevision");
+          let lastRevision = revision;
+          if (next && existingNext.result === undefined) {
+            lastRevision++;
+            records.add({ id: nextKey, scope, value: next, revision: lastRevision });
+            outbox.add({
+              id: crypto.randomUUID(), scope, revision: lastRevision, store, entityId: next.id, before: null, after: next,
+            });
+          }
+          state.put(lastRevision, "localRevision");
           finish(revision);
         } catch (error) {
           abort(error);
@@ -341,8 +353,8 @@ export async function openTaskStore(callback) {
 
   return {
     load: () => run(() => loadWorkspace(db)),
-    write: (store, id, value, expectedRevision, operationId, token = 0, restore = false) =>
-      run(() => writeChange(db, store, id, value, expectedRevision, operationId, token, restore), true),
+    write: (store, id, value, expectedRevision, operationId, token = 0, restore = false, next = null) =>
+      run(() => writeChange(db, store, id, value, expectedRevision, operationId, token, restore, next), true),
     profile: () => run(() => transaction(db, ["settings", "outbox"], "readonly", (tx, finish) => {
       const request = tx.objectStore("settings").get("profile");
       request.onsuccess = () => {

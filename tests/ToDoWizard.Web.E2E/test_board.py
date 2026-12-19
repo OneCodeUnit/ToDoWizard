@@ -82,3 +82,52 @@ class TaskBoardTests(WebServerTest):
         page.get_by_role("button", name="Новая задача").click()
         expect(page.get_by_label("Название задачи")).to_be_focused()
         self.assertEqual([390, 390], page.evaluate("[document.documentElement.clientWidth, document.documentElement.scrollWidth]"))
+
+    def test_completing_a_weekly_task_rolls_back_if_writing_the_successor_fails(self):
+        page = self.page
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(self.base_url)
+        self.add_list("Повторения")
+        page.get_by_role("button", name="Новая задача").click()
+        page.get_by_label("Название задачи").fill("Полить растения")
+        page.get_by_label("Дата", exact=True).fill("2028-01-31")
+        page.get_by_label("Повторение", exact=True).select_option(label="По неделям")
+        page.get_by_role("checkbox", name="Понедельник").check()
+        page.get_by_role("checkbox", name="Среда").check()
+        page.get_by_label("Интервал повторения").fill("2")
+        page.get_by_label("Повторять до").fill("2028-02-02")
+        self.assertEqual([390, 390], page.evaluate("[document.documentElement.clientWidth, document.documentElement.scrollWidth]"))
+        page.get_by_role("button", name="Сохранить задачу").click()
+        task = page.locator(".task-details").filter(has_text="Полить растения")
+        expect(task.locator("time")).to_have_attribute("datetime", "2028-01-31")
+        page.evaluate("""() => {
+            const add = IDBObjectStore.prototype.add;
+            IDBObjectStore.prototype.add = function(value) {
+                if (this.name === 'outbox' && value?.after?.predecessorId) {
+                    throw new DOMException('Test quota error', 'QuotaExceededError');
+                }
+                return add.apply(this, arguments);
+            };
+            window.restoreAdd = () => { IDBObjectStore.prototype.add = add; };
+        }""")
+        complete = page.get_by_role("button", name="Завершить задачу «Полить растения»")
+        complete.click()
+        expect(page.get_by_role("alert")).to_have_text("Недостаточно места. Изменение не сохранено.")
+        expect(task).to_have_count(1)
+        expect(task.locator("time")).to_have_attribute("datetime", "2028-01-31")
+        page.evaluate("() => window.restoreAdd()")
+        complete.click()
+        expect(task.locator("time")).to_have_attribute("datetime", "2028-02-02")
+        expect(task).to_have_count(1)
+        task.click()
+        page.get_by_role("checkbox", name="Изменить этот и следующие экземпляры").check()
+        page.get_by_label("Название задачи").fill("Полить растения в кабинете")
+        page.get_by_role("checkbox", name="Пятница").check()
+        page.get_by_label("Повторять до").fill("2028-02-04")
+        page.get_by_role("button", name="Сохранить задачу").click()
+        revised = page.get_by_role("button", name="Завершить задачу «Полить растения в кабинете»")
+        revised.click()
+        expect(task.locator("time")).to_have_attribute("datetime", "2028-02-04")
+        expect(task).to_contain_text("Полить растения в кабинете")
+        revised.click()
+        expect(task).to_have_count(0)

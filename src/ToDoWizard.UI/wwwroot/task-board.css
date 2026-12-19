@@ -169,6 +169,7 @@
 .editor label { display: grid; gap: .3rem; }
 .editor label.checkbox-field { display: flex; align-items: center; min-height: 2.75rem; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; }
+.recurrence-days { display: flex; flex-wrap: wrap; gap: .15rem 1rem; min-inline-size: 0; border: 1px solid var(--line); border-radius: .45rem; }
 .editor-actions, .undo { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .editor-actions .danger { margin-inline-start: auto; }
 .message.error { color: var(--danger); }

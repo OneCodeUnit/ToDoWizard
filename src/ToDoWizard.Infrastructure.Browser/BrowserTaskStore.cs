@@ -25,6 +25,10 @@ public sealed class BrowserTaskStore(IJSRuntime js) : ITaskStore, IAsyncDisposab
     public Task<long> SaveTaskAsync(TaskItem task, long? expectedRevision = null, long profileToken = 0) =>
         WriteAsync("tasks", task.Id, task, expectedRevision, profileToken);
 
+    public Task<long> SaveCompletionAsync(TaskCompletion completion, long expectedRevision, long profileToken) =>
+        WriteAsync("tasks", completion.Completed.Id, completion.Completed, expectedRevision, profileToken,
+            next: completion.Next);
+
     public Task<long> RestoreTaskAsync(TaskItem task, long profileToken) =>
         WriteAsync("tasks", task.Id, task, null, profileToken, restore: true);
 
@@ -111,9 +115,10 @@ public sealed class BrowserTaskStore(IJSRuntime js) : ITaskStore, IAsyncDisposab
     }
 
     private async Task<long> WriteAsync(string store, Guid id, object? value, long? expectedRevision, long profileToken,
-        bool restore = false)
+        bool restore = false, TaskItem? next = null)
     {
-        var revision = await CallAsync<long>("write", store, id, value, expectedRevision, Guid.NewGuid(), profileToken, restore);
+        var revision = await CallAsync<long>("write", store, id, value, expectedRevision, Guid.NewGuid(), profileToken,
+            restore, next);
         Activity?.Invoke();
         return revision;
     }

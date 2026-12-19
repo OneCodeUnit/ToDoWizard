@@ -22,10 +22,12 @@ public readonly record struct LogicalVersion(
 public sealed record TaskPlacement([property: JsonRequired] Guid ListId, [property: JsonRequired] int Position);
 public sealed record DueChange([property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] TaskDue? Value);
 public sealed record CompletionChange([property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] DateTimeOffset? Value);
+public sealed record RecurrenceChange([property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] TaskRecurrence? Value);
 public sealed record NoteChange([property: JsonRequired] string Text, [property: JsonRequired] ImmutableArray<LogicalVersion> Parents);
 
 public sealed record TaskPatch(string? Title = null, NoteChange? Note = null, TaskPlacement? Placement = null,
-    DueChange? Due = null, bool? Important = null, CompletionChange? Completion = null);
+    DueChange? Due = null, bool? Important = null, CompletionChange? Completion = null, RecurrenceChange? Recurrence = null,
+    Guid? PredecessorId = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Advanced = false);
 
 public sealed record ListPatch(string? Name = null, string? Color = null, string? Icon = null, int? Position = null);
 
@@ -52,7 +54,7 @@ public sealed record EntityMutation(
 
         if (Entity == EntityKind.Task && Task is { } task && List is null && task != new TaskPatch())
         {
-            ValidateTask(task, version);
+            ValidateTask(task, version, EntityId);
         }
         else if (Entity == EntityKind.List && List is { } list && Task is null && list != new ListPatch())
         {
@@ -74,7 +76,7 @@ public sealed record EntityMutation(
         }
     }
 
-    private static void ValidateTask(TaskPatch task, LogicalVersion version)
+    private static void ValidateTask(TaskPatch task, LogicalVersion version, Guid entityId)
     {
         if (!ValidText(task.Title, TaskItem.MaxTitleLength) || task.Placement is { } placement &&
             (placement.ListId == Guid.Empty || placement.Position < 0) || task.Due?.Value?.TimeZoneId is { Length: > 128 })
@@ -88,6 +90,14 @@ public sealed record EntityMutation(
              note.Parents.Any(parent => parent.DeviceId == Guid.Empty || parent.Counter <= 0 || parent.Counter >= version.Counter)))
         {
             throw new SyncProtocolException("Invalid note text or parent versions.");
+        }
+
+        if (task.PredecessorId is { } predecessor &&
+            (predecessor == Guid.Empty || TaskRecurrence.SuccessorId(predecessor) != entityId ||
+             task.Title is null || task.Note is not { Parents.IsEmpty: true } || task.Placement is null ||
+             task.Due is null || task.Important is null || task.Completion is null || task.Recurrence is null))
+        {
+            throw new SyncProtocolException("An occurrence must have a matching predecessor and a complete baseline.");
         }
     }
 

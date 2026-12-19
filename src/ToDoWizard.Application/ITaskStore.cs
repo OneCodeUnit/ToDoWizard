@@ -10,6 +10,7 @@ public interface ITaskStore
     Task<TaskWorkspace> LoadAsync();
     Task<long> SaveListAsync(TaskList list, long? expectedRevision = null, long profileToken = 0);
     Task<long> SaveTaskAsync(TaskItem task, long? expectedRevision = null, long profileToken = 0);
+    Task<long> SaveCompletionAsync(TaskCompletion completion, long expectedRevision, long profileToken);
     Task<long> RestoreTaskAsync(TaskItem task, long profileToken);
     Task DeleteListAsync(Guid id, long expectedRevision, long profileToken = 0);
     Task DeleteTaskAsync(Guid id, long expectedRevision, long profileToken = 0);
