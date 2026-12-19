@@ -11,7 +11,7 @@
     },
     {
       "label": "PWA · Offline",
-      "dependsOn": ["Publish PWA", "Build API"],
+      "dependsOn": "Prepare Web + API",
       "type": "process",
       "command": "dotnet",
       "args": [
