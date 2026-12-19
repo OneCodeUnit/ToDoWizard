@@ -144,12 +144,14 @@
             <div class="message undo"><span role="status">@deletion.Message</span><button class="secondary" @onclick="UndoDelete" disabled="@CannotWrite">Отменить удаление</button></div>
         }
 
-        <div class="task-list-area">
+        <div class="task-list-area @(taskEditorExpanded ? "expanded" : "")">
         @if (taskDraft is { } taskForm)
         {
             <form class="editor task-inline-editor" aria-label="Редактор задачи" @onsubmit="SaveTask" @onsubmit:preventDefault @onkeydown="TaskEditorKeyDown">
+                <h2>@(taskForm.Original is null ? "Новая задача" : "Изменить задачу")</h2>
                 <label>Название задачи <input @ref="taskTitleInput" @bind="taskForm.Title" required maxlength="@TaskItem.MaxTitleLength" /></label>
-                <div class="due-controls">
+                <fieldset class="editor-group due-controls">
+                    <legend>Дата и время</legend>
                     <label>Дата <input type="date" @bind="taskForm.Date" @bind:after="DateChanged" /></label>
                     <details class="quick-picker">
                         <summary>Быстрый выбор даты</summary>
@@ -174,10 +176,10 @@
                             <button type="button" class="secondary" @onclick="ClearTime">Без времени</button>
                         </div>
                     </details>
-                </div>
+                </fieldset>
+                <fieldset class="editor-group">
+                <legend>Заметка</legend>
                 <label>Заметка <textarea @bind="taskForm.Note" maxlength="@TaskItem.MaxNoteLength" rows="2"></textarea></label>
-                <details class="task-extra" open="@(taskForm.Original is not null)">
-                    <summary>Дополнительно <span class="muted">Список, важность и повторение</span></summary>
                 @if (taskForm.Original?.AlternateNotes is { Length: > 0 } alternatives)
                 {
                     <details>
@@ -189,6 +191,11 @@
                         }
                     </details>
                 }
+                </fieldset>
+                <details class="task-extra" open="@taskEditorExpanded">
+                    <summary @onclick="ToggleTaskEditor" @onclick:preventDefault>Дополнительно <span class="muted">Список, важность и повторение</span></summary>
+                <fieldset class="editor-group">
+                <legend>Организация</legend>
                 <div class="field-row">
                     <label>Список <select aria-label="Список" @bind="taskForm.ListId">
                         @if (taskForm.Original is { Value.ListId: var previousList } && !HasList(previousList))
@@ -202,6 +209,9 @@
                     </select></label>
                 </div>
                 <label class="checkbox-field"><input type="checkbox" @bind="taskForm.Important" /> Важная задача</label>
+                </fieldset>
+                <fieldset class="editor-group">
+                <legend>Повторение</legend>
                 @if (taskForm.HasRecurrence && taskForm.CanChangeSeries)
                 {
                     <label class="checkbox-field"><input type="checkbox" @bind="taskForm.EditFuture" /> Изменить этот и следующие экземпляры</label>
@@ -247,6 +257,7 @@
                         }
                     }
                 }
+                </fieldset>
                 </details>
                 <div class="editor-actions">
                     <button class="primary" type="submit" disabled="@(CannotWrite || taskForm.ListId == Guid.Empty)">Сохранить задачу</button>
@@ -259,6 +270,7 @@
             </form>
         }
 
+        <div class="task-list-content">
         @if (!settingsOpen && !loading && (workspace.Lists.Length > 0 || workspace.Tasks.Length > 0))
         {
             var tasks = VisibleTasks().ToArray();
@@ -319,6 +331,7 @@
                 }
             }
         }
+        </div>
         </div>
     </main>
 </div>

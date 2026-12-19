@@ -47,6 +47,7 @@ public sealed partial class TaskBoard
     private string sort = "position";
     private bool settingsOpen;
     private bool mobileNavigationOpen;
+    private bool taskEditorExpanded;
     private bool desktopNavigationOpen = true;
     private bool showOrphans;
     private bool loading = true;
@@ -387,6 +388,7 @@ public sealed partial class TaskBoard
         {
             date = calendar.Today;
         }
+        taskEditorExpanded = original is not null;
         taskDraft = new TaskDraft(original, targetList, date, time);
         focusTarget = "task";
     }
@@ -409,6 +411,8 @@ public sealed partial class TaskBoard
     private void SetTime(int hour) { if (taskDraft is { Date: not null } draft) draft.Time = new TimeOnly(hour, 0); }
     private void ClearTime() { if (taskDraft is { } draft) draft.Time = null; }
 
+    private void ToggleTaskEditor() => taskEditorExpanded = !taskEditorExpanded;
+
     private void TaskEditorKeyDown(KeyboardEventArgs args)
     {
         if (args.Key == "Escape") CloseEditors();
@@ -418,6 +422,7 @@ public sealed partial class TaskBoard
     {
         listDraft = null;
         taskDraft = null;
+        taskEditorExpanded = false;
     }
 
     private void CloseEditors()

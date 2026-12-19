@@ -73,6 +73,27 @@ public sealed class TaskBoardTests
     }
 
     [TestMethod]
+    public async Task ExpandedEditorPreservesDraftOnMobile()
+    {
+        await page.SetViewportSizeAsync(390, 844);
+        await page.GotoAsync(await TestHosts.DevUrlAsync());
+        await page.Button("Создать список").ClickAsync();
+        await page.GetByLabel("Название списка").FillAsync("Дом");
+        await page.Button("Сохранить список").ClickAsync();
+        await page.Button("Новая задача").ClickAsync();
+        await page.GetByLabel("Название задачи").FillAsync("Черновик");
+        await page.Locator(".task-extra > summary").ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Организация" })).ToBeVisibleAsync();
+        await Expect(page.Locator(".task-list-content")).ToBeHiddenAsync();
+        await page.GetByLabel("Заметка").FillAsync("Текст заметки");
+        await page.Locator(".task-extra > summary").ClickAsync();
+        await Expect(page.GetByLabel("Название задачи")).ToHaveValueAsync("Черновик");
+        await Expect(page.GetByLabel("Заметка")).ToHaveValueAsync("Текст заметки");
+        await Expect(page.Locator(".task-list-content")).ToBeVisibleAsync();
+        await AssertMobileWidthAsync();
+    }
+
+    [TestMethod]
     public async Task RecurrencePresetsCreateNextWeekdayAndWeekendOccurrences()
     {
         await page.GotoAsync(await TestHosts.DevUrlAsync());
