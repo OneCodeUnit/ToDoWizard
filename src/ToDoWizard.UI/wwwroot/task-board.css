@@ -338,3 +338,12 @@
 }
 
 .completed-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding-block: .5rem; border-bottom: 1px solid var(--line); color: var(--muted); }
+
+/* Readable secondary text and controls in both themes. */
+.board { --muted: #6d6d73; --link-color: #0965c5; }
+.board[data-theme="dark"] { --link-color: #7ab8ff; --danger: #ff817c; }
+@media (prefers-color-scheme: dark) {
+  .board[data-theme="system"] { --link-color: #7ab8ff; --danger: #ff817c; }
+}
+.quick-picker summary { color: var(--link-color); }
+.board .search-box input:not([type="checkbox"]) { border: 0; background: transparent; }
