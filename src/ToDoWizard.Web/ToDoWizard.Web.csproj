@@ -15,4 +15,14 @@
   <ItemGroup>
     <ServiceWorker Include="wwwroot/service-worker.js" PublishedContent="wwwroot/service-worker.published.js" />
   </ItemGroup>
+
+  <!-- Give VS Code a stable path to launch and stop the server directly across NuGet updates. -->
+  <Target Name="PrepareWebLaunch" DependsOnTargets="Build">
+    <ItemGroup>
+      <DevServerFile Include="$(PkgMicrosoft_AspNetCore_Components_WebAssembly_DevServer)/tools/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DevServerFile)"
+          DestinationFolder="$(IntermediateOutputPath)devserver/%(RecursiveDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>

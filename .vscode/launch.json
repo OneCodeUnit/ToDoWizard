@@ -7,8 +7,10 @@
       "request": "launch",
       "preLaunchTask": "Build Web",
       "cwd": "${workspaceFolder}/src/ToDoWizard.Web",
-      "program": "dotnet",
-      "args": ["run", "--no-build", "--launch-profile", "http"],
+      "program": "${workspaceFolder}/src/ToDoWizard.Web/obj/Debug/net10.0/devserver/blazor-devserver.dll",
+      "args": ["--applicationpath", "${workspaceFolder}/src/ToDoWizard.Web/bin/Debug/net10.0/ToDoWizard.Web.dll"],
+      "launchSettingsFilePath": "${workspaceFolder}/src/ToDoWizard.Web/Properties/launchSettings.json",
+      "launchSettingsProfile": "http",
       "console": "internalConsole",
       "serverReadyAction": {
         "action": "openExternally",

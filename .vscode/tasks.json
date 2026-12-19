@@ -81,7 +81,7 @@
       "hide": true,
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "src/ToDoWizard.Web"],
+      "args": ["build", "src/ToDoWizard.Web", "-t:PrepareWebLaunch"],
       "problemMatcher": "$msCompile"
     },
     {
