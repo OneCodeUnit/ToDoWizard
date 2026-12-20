@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      blazor:
+        patterns:
+          - "Microsoft.AspNetCore.Components.*"
+          - "Microsoft.JSInterop"
+      ef-core:
+        patterns:
+          - "Microsoft.AspNetCore.Identity.EntityFrameworkCore"
+          - "Microsoft.EntityFrameworkCore.*"
+          - "Npgsql.EntityFrameworkCore.PostgreSQL"
