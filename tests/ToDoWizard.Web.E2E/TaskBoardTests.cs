@@ -123,6 +123,7 @@ public sealed class TaskBoardTests
         await page.GetByLabel("Название задачи").FillAsync("Рабочее дело");
         await page.GetByLabel("Заметка").FillAsync("Общее примечание");
         await page.Button("Сохранить задачу").ClickAsync();
+        await Expect(page.Button("Завершить задачу «Рабочее дело»")).ToBeVisibleAsync();
         await page.GetByLabel("Поиск задач").FillAsync("Общее");
         await Expect(page.Heading("Результаты поиска «Общее»")).ToBeVisibleAsync();
         await Expect(page.Locator(".task-group-heading")).ToHaveTextAsync(new[] { "Дом", "Работа" });
