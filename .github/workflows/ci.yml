@@ -1,50 +1,31 @@
 name: CI
-
 on:
   push:
   pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build-and-test:
-    runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: todowizard-ci
-          POSTGRES_DB: todowizard_test
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -U postgres -d todowizard_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6.1.0
-        with:
-          global-json-file: global.json
-          dotnet-quality: ga
-      - name: Restore
-        run: dotnet restore ToDoWizard.slnx --force-evaluate
-      - name: Build
-        run: dotnet build ToDoWizard.slnx --configuration Release --no-restore
-      - name: .NET tests
-        env:
-          TDW_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=todowizard_test;Username=postgres;Password=todowizard-ci
-          TDW_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: dotnet test ToDoWizard.slnx --configuration Release --no-build --filter 'TestCategory!=Browser'
-      - name: Publish PWA
-        run: dotnet publish src/ToDoWizard.Web --configuration Release --no-restore
-      - name: Install browser tests
-        run: dotnet run --project tests/ToDoWizard.Web.E2E --configuration Release --no-build -- install --with-deps --only-shell chromium
-      - name: Web tests
-        env:
-          TDW_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=todowizard_test;Username=postgres;Password=todowizard-ci
-        run: dotnet test tests/ToDoWizard.Web.E2E --configuration Release --no-build
+  verify:
+    uses: OneCodeUnit/GitHubActions/.github/workflows/dotnet-web.yml@422766470a71a20bfce81ff82070ac128979672d
+    with:
+      target: ToDoWizard.slnx
+      project: src/ToDoWizard.Server/ToDoWizard.Server.csproj
+      postgres: true
+      node: false
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+    uses: OneCodeUnit/GitHubActions/.github/workflows/docker-publish.yml@422766470a71a20bfce81ff82070ac128979672d

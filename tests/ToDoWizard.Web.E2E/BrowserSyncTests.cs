@@ -7,7 +7,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace ToDoWizard.Web.E2E;
 
-[TestClass, TestCategory("Browser"), DoNotParallelize]
+[TestClass, TestCategory("Browser"), TestCategory("ChromiumOnly"), DoNotParallelize]
 public sealed class BrowserSyncTests
 {
     private const float SyncTimeout = 25_000;

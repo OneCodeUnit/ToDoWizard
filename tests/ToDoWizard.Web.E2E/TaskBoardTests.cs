@@ -13,7 +13,7 @@ public sealed class TaskBoardTests
     [TestInitialize]
     public async Task StartBrowserAsync()
     {
-        browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        browser = await (await TestHosts.EngineAsync()).LaunchAsync();
         page = await browser.NewPageAsync(new() { TimezoneId = "Europe/Moscow", ReducedMotion = ReducedMotion.Reduce });
     }
 

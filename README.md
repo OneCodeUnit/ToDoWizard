@@ -66,7 +66,7 @@ Service worker обновляется при посещении сайта ил�
 
 Локальный запуск API, применение миграций и тесты с PostgreSQL описаны отдельно. [Сервер синхронизации](docs/server.md)
 
-GitHub Actions выполняет сборку, доменные и браузерные тесты. Браузерные тесты используют Playwright для .NET, MSTest и тестовый Chromium.
+GitHub Actions выполняет сборку, доменные и браузерные тесты. Браузерные тесты используют Playwright для .NET, MSTest и три движка Playwright. Проверки профиля после перезапуска, CDP и синхронизации с закреплённым сертификатом выполняются в Chromium.
 
 ```sh
 dotnet build ToDoWizard.slnx --configuration Release --no-restore
@@ -80,3 +80,11 @@ dotnet test tests/ToDoWizard.Web.E2E --configuration Release --no-build
 
 Конфигурация браузерного клиента публична. Пароли, ключи и сертификаты нельзя класть в `wwwroot` или отслеживаемые файлы. Для локальных секретов будущего сервера используйте переменные окружения или .NET User Secrets.
 
+
+## Docker и CI
+
+Соберите образ командой `docker build -t todowizard .`. Задайте ConnectionStrings__PostgreSql через окружение контейнера. Перед первым запуском и после обновления примените миграции командой `docker run --rm -e ConnectionStrings__PostgreSql todowizard --migrate`. Используйте адрес БД, доступный из контейнера.
+
+Контейнер раздаёт PWA и API на порту 8080. Для API требуется HTTPS. Укажите IP доверенного обратного прокси в ReverseProxy__KnownProxy и передавайте X-Forwarded-Proto. Сохраните ключи через Session__KeyDirectory в постоянном каталоге с правами записи для пользователя приложения. Проверки доступны по /health/live и /health/ready.
+
+CI публикует проверенный linux/amd64 образ только по push тега версии vX.Y.Z или предварительной версии. Для локального теста контейнера задайте TDW_IMAGE_URL и TDW_BROWSER (chromium, firefox или webkit).

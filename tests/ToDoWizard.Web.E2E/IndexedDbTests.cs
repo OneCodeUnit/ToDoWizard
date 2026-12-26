@@ -7,7 +7,7 @@ namespace ToDoWizard.Web.E2E;
 [TestClass, TestCategory("Browser")]
 public sealed class IndexedDbTests
 {
-    [TestMethod]
+    [TestMethod, TestCategory("ChromiumOnly")]
     public async Task SurvivesBrowserRestart()
     {
         var chromium = (await TestHosts.Playwright.Value).Chromium;
@@ -37,7 +37,7 @@ public sealed class IndexedDbTests
     [TestMethod]
     public async Task FailedOutboxWriteRollsBackTaskAndRevision()
     {
-        await using var browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        await using var browser = await (await TestHosts.EngineAsync()).LaunchAsync();
         await using var context = await browser.NewContextAsync();
         var page = await OpenAsync(context);
         await ConnectAsync(page);
@@ -53,7 +53,7 @@ public sealed class IndexedDbTests
     [TestMethod]
     public async Task QuotaFailureIsReportedAndPersistenceDenialIsHarmless()
     {
-        await using var browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        await using var browser = await (await TestHosts.EngineAsync()).LaunchAsync();
         await using var context = await browser.NewContextAsync();
         var page = await OpenAsync(context);
         await ConnectAsync(page);
@@ -79,7 +79,7 @@ public sealed class IndexedDbTests
     [TestMethod]
     public async Task TwoTabsNotifyAndRejectStaleUpdates()
     {
-        await using var browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        await using var browser = await (await TestHosts.EngineAsync()).LaunchAsync();
         await using var context = await browser.NewContextAsync();
         var first = await OpenAsync(context);
         var second = await OpenAsync(context);
@@ -107,7 +107,7 @@ public sealed class IndexedDbTests
     [TestMethod]
     public async Task SchemaUpgradePreservesV1DataAndClosesOldConnections()
     {
-        await using var browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        await using var browser = await (await TestHosts.EngineAsync()).LaunchAsync();
         await using var context = await browser.NewContextAsync();
         var page = await OpenAsync(context);
         await page.EvaluateAsync("""
