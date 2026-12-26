@@ -10,7 +10,7 @@ trap 'docker logs "$container" > TestResults/container.log 2>&1; docker rm -f "$
 test "$(docker exec "$container" id -u)" -ne 0
 export TDW_IMAGE_URL=http://127.0.0.1:5080
 for endpoint in health/live health/ready service-worker.js service-worker-assets.js; do
-  curl -fsS --retry 15 --retry-delay 2 --retry-connrefused --max-time 5 "$TDW_IMAGE_URL/$endpoint" >/dev/null
+  curl -fsS --retry 15 --retry-delay 2 --retry-all-errors --max-time 5 "$TDW_IMAGE_URL/$endpoint" >/dev/null
 done
 
 project=tests/ToDoWizard.Web.E2E

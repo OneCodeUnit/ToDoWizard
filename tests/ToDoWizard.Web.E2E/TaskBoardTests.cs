@@ -15,6 +15,12 @@ public sealed class TaskBoardTests
     {
         browser = await (await TestHosts.EngineAsync()).LaunchAsync();
         page = await browser.NewPageAsync(new() { TimezoneId = "Europe/Moscow", ReducedMotion = ReducedMotion.Reduce });
+        if (browser.BrowserType.Name == "firefox")
+        {
+            // Headless Firefox cannot answer the storage permission dialog.
+            // Exercise the normal user denial path while keeping real IndexedDB.
+            await page.AddInitScriptAsync("if (navigator.storage) navigator.storage.persist = async () => false;");
+        }
     }
 
     [TestCleanup]
