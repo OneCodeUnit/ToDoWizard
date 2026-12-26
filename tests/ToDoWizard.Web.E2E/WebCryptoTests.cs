@@ -12,7 +12,7 @@ public sealed class WebCryptoTests
     {
         var path = Path.Combine(TestHosts.Repository, "tests/ToDoWizard.Cryptography.Tests/TestData/operation-crypto-v1.json");
         using var vector = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-        await using var browser = await (await TestHosts.Playwright.Value).Chromium.LaunchAsync();
+        await using var browser = await (await TestHosts.EngineAsync()).LaunchAsync();
         var page = await browser.NewPageAsync();
         await page.RouteAsync("**/crypto-test", route => route.FulfillAsync(new()
         {

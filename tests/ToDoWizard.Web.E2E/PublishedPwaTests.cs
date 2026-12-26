@@ -13,7 +13,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace ToDoWizard.Web.E2E;
 
-[TestClass, TestCategory("Browser")]
+[TestClass, TestCategory("Browser"), TestCategory("ChromiumOnly")]
 public sealed class PublishedPwaTests
 {
     private const string ApiPath = "/api/pwa-probe.json";

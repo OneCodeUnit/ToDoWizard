@@ -1,0 +1,11 @@
+**
+!global.json
+!Directory.Build.props
+!src/
+!src/**
+**/bin
+**/obj
+**/appsettings.*Local.json
+**/.env*
+!.ci-publish/
+!.ci-publish/**

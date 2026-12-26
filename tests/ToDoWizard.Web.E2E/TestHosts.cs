@@ -20,6 +20,18 @@ public sealed class TestHosts
             ["ASPNETCORE_ENVIRONMENT"] = "Development",
         }));
 
+    public static async Task<IBrowserType> EngineAsync()
+    {
+        var playwright = await Playwright.Value;
+        return Environment.GetEnvironmentVariable("TDW_BROWSER") switch
+        {
+            null or "" or "chromium" => playwright.Chromium,
+            "firefox" => playwright.Firefox,
+            "webkit" => playwright.Webkit,
+            var value => throw new InvalidOperationException($"Unknown browser: {value}")
+        };
+    }
+
     public static string Repository { get; } = FindRepository();
     public static string PublishedSite { get; } = Path.Combine(Repository, "src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot");
     public static Lazy<Task<IPlaywright>> Playwright { get; } = new(Microsoft.Playwright.Playwright.CreateAsync);

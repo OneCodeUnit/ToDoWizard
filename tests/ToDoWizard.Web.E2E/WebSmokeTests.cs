@@ -7,6 +7,21 @@ namespace ToDoWizard.Web.E2E;
 public sealed class WebSmokeTests
 {
     [TestMethod]
+    public async Task PublishedContainerLoadsTaskBoard()
+    {
+        if (Environment.GetEnvironmentVariable("TDW_IMAGE_URL") is not { Length: > 0 } url)
+        {
+            Assert.Inconclusive("Set TDW_IMAGE_URL for the running image.");
+            return;
+        }
+
+        await using var browser = await (await TestHosts.EngineAsync()).LaunchAsync();
+        var page = await browser.NewPageAsync();
+        await page.GotoAsync(url);
+        await page.GetByText("Офлайн-запуск готов", new() { Exact = true }).WaitForAsync(new() { Timeout = 30_000 });
+    }
+
+    [TestMethod]
     public async Task IndexAndWebAssemblyBootAssetsAreServed()
     {
         using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false })
