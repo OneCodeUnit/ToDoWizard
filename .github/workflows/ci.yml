@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   verify:
-    uses: OneCodeUnit/GitHubActions/.github/workflows/dotnet-web.yml@latest
+    name: CI
+    uses: OneCodeUnit/GitHubActions/.github/workflows/docker-verify.yml@latest
     with:
       target: ToDoWizard.slnx
       project: src/ToDoWizard.Server/ToDoWizard.Server.csproj
@@ -23,6 +24,7 @@ jobs:
       node: false
 
   publish:
+    name: CI
     needs: verify
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
