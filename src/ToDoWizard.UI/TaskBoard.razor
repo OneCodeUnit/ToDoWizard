@@ -188,7 +188,7 @@
                             <button type="button" class="secondary" @onclick="ClearDate">Без даты</button>
                         </div>
                     </details>
-                    <label>Время <input type="time" data-native-picker @bind="taskForm.Time" disabled="@(!taskForm.Date.HasValue)" aria-describedby="time-hint" /></label>
+                    <label>Время <input type="time" data-native-picker value="@taskForm.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)" @onchange="args => taskForm.Time = ParseTime(args.Value)" disabled="@(!taskForm.Date.HasValue)" aria-describedby="time-hint" /></label>
                     @if (!taskForm.Date.HasValue) { <p id="time-hint" class="muted">Чтобы указать время, сначала выберите дату.</p> }
                     else { <span id="time-hint" class="sr-only">Время необязательно.</span> }
                     <details class="quick-picker" open="@timePickerOpen">

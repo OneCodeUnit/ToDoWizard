@@ -33,7 +33,7 @@ public sealed class TestHosts
     }
 
     public static string Repository { get; } = FindRepository();
-    public static string PublishedSite { get; } = Path.Combine(Repository, "src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot");
+    public static string PublishedSite { get; } = Path.Combine(Repository, "src/ToDoWizard.Web/bin/Release/net11.0/publish/wwwroot");
     public static Lazy<Task<IPlaywright>> Playwright { get; } = new(Microsoft.Playwright.Playwright.CreateAsync);
 
     public static async Task<string> DevUrlAsync() => (await Dev.Value).Url;

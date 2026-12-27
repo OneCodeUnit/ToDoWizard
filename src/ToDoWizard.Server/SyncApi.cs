@@ -96,7 +96,7 @@ internal static class SyncApi
         {
             return Api.Error(409, "vault_initialized");
         }
-        var acknowledgements = new Dictionary<Guid, ConfirmedOperation>();
+        Dictionary<Guid, ConfirmedOperation> acknowledgements = [with(capacity: ids.Length)];
         foreach (var envelope in upload.Changes)
         {
             if (existing.TryGetValue(envelope.OperationId, out var saved))

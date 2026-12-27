@@ -17,7 +17,7 @@
       "args": [
         "run", "--project", "src/ToDoWizard.Server", "--no-build", "--no-launch-profile",
         "--", "--urls", "http://127.0.0.1:5080", "--Web:Root",
-        "${workspaceFolder}/src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
+        "${workspaceFolder}/src/ToDoWizard.Web/bin/Release/net11.0/publish/wwwroot"
       ],
       "problemMatcher": []
     },

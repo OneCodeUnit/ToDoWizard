@@ -7,8 +7,8 @@
       "request": "launch",
       "preLaunchTask": "Build Web",
       "cwd": "${workspaceFolder}/src/ToDoWizard.Web",
-      "program": "${workspaceFolder}/src/ToDoWizard.Web/obj/Debug/net10.0/devserver/blazor-devserver.dll",
-      "args": ["--applicationpath", "${workspaceFolder}/src/ToDoWizard.Web/bin/Debug/net10.0/ToDoWizard.Web.dll"],
+      "program": "${workspaceFolder}/src/ToDoWizard.Web/obj/Debug/net11.0/devserver/blazor-devserver.dll",
+      "args": ["--applicationpath", "${workspaceFolder}/src/ToDoWizard.Web/bin/Debug/net11.0/ToDoWizard.Web.dll"],
       "launchSettingsFilePath": "${workspaceFolder}/src/ToDoWizard.Web/Properties/launchSettings.json",
       "launchSettingsProfile": "http",
       "console": "internalConsole",
@@ -23,7 +23,7 @@
       "request": "launch",
       "preLaunchTask": "Build API",
       "cwd": "${workspaceFolder}/src/ToDoWizard.Server",
-      "program": "${workspaceFolder}/src/ToDoWizard.Server/bin/Debug/net10.0/ToDoWizard.Server.dll",
+      "program": "${workspaceFolder}/src/ToDoWizard.Server/bin/Debug/net11.0/ToDoWizard.Server.dll",
       "console": "internalConsole",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development",
@@ -41,12 +41,12 @@
       "request": "launch",
       "preLaunchTask": "Prepare Web + API",
       "cwd": "${workspaceFolder}/src/ToDoWizard.Server",
-      "program": "${workspaceFolder}/src/ToDoWizard.Server/bin/Debug/net10.0/ToDoWizard.Server.dll",
+      "program": "${workspaceFolder}/src/ToDoWizard.Server/bin/Debug/net11.0/ToDoWizard.Server.dll",
       "console": "internalConsole",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ASPNETCORE_URLS": "https://localhost:7443",
-        "Web__Root": "${workspaceFolder}/src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
+        "Web__Root": "${workspaceFolder}/src/ToDoWizard.Web/bin/Release/net11.0/publish/wwwroot"
       },
       "serverReadyAction": {
         "action": "openExternally",

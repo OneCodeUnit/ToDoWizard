@@ -110,7 +110,7 @@ internal static class AuthApi
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(token);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM "Users" WHERE "Id" = {user.Id} FOR UPDATE""", token);
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "Users" WHERE "Id" = {user.Id} FOR UPDATE""", token);
         var device = (await db.Devices.FromSql($"""
             SELECT * FROM "Devices" WHERE "UserId" = {user.Id} AND "Id" = {request.DeviceId} FOR UPDATE
             """).ToListAsync(token)).SingleOrDefault();

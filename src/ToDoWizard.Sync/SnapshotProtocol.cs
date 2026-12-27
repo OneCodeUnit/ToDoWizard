@@ -94,8 +94,8 @@ public static class SnapshotPayload
         {
             throw new SyncProtocolException("Snapshot length does not match its journal position.");
         }
-        var ids = new HashSet<Guid>();
-        var versions = new HashSet<LogicalVersion>();
+        HashSet<Guid> ids = [with(capacity: operations.Count)];
+        HashSet<LogicalVersion> versions = [with(capacity: operations.Count)];
         foreach (var operation in operations)
         {
             if (operation?.Mutation is null || operation.Id == Guid.Empty ||

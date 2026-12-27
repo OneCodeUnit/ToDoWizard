@@ -14,7 +14,7 @@ docker run --rm --name todowizard-postgres -e POSTGRES_PASSWORD -e POSTGRES_DB=t
 
 ```sh
 dotnet publish src/ToDoWizard.Web --configuration Release
-export Web__Root="$PWD/src/ToDoWizard.Web/bin/Release/net10.0/publish/wwwroot"
+export Web__Root="$PWD/src/ToDoWizard.Web/bin/Release/net11.0/publish/wwwroot"
 dotnet run --project src/ToDoWizard.Server -- --migrate
 dotnet run --project src/ToDoWizard.Server -- --urls https://localhost:7443
 ```

@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.JSInterop" Version="10.0.*" />
+    <PackageReference Include="Microsoft.JSInterop" Version="11.0.*" />
     <ProjectReference Include="../ToDoWizard.Application/ToDoWizard.Application.csproj" />
     <ProjectReference Include="../ToDoWizard.Cryptography/ToDoWizard.Cryptography.csproj" />
   </ItemGroup>

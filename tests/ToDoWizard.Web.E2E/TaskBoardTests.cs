@@ -41,7 +41,7 @@ public sealed class TaskBoardTests
         await page.GetByLabel("Название задачи").FillAsync("Купить книги");
         await page.GetByLabel("Заметка").FillAsync("Проверить каталог");
         await page.Locator(".task-extra summary").ClickAsync();
-        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2026-11-30");
+        await FillDateAsync("2026-11-30");
         await page.GetByLabel("Время", new() { Exact = true }).FillAsync("08:30");
         await page.Checkbox("Важная задача").CheckAsync();
         await page.Button("Сохранить задачу").ClickAsync();
@@ -92,10 +92,10 @@ public sealed class TaskBoardTests
         await Expect(page.GetByText("Черновик остаётся в открытом приложении до возврата к задачам.")).ToBeVisibleAsync();
         await page.Navigation("Обзоры").Button("Все задачи", exact: false).ClickAsync();
         await Expect(page.GetByLabel("Название задачи")).ToHaveValueAsync("Черновик");
-        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-01-31");
+        await FillDateAsync("2028-01-31");
         await page.Locator(".task-extra > summary").ClickAsync();
         await page.Button("Каждую неделю").ClickAsync();
-        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-02-01");
+        await FillDateAsync("2028-02-01");
         await Expect(page.Button("Каждую неделю")).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(page.Checkbox("Вторник")).ToBeCheckedAsync();
         await Expect(page.Checkbox("Понедельник")).Not.ToBeCheckedAsync();
@@ -103,7 +103,7 @@ public sealed class TaskBoardTests
         await Expect(page.Locator(".task-details").Filter(new() { HasText = "Черновик" })).ToContainTextAsync("Не потерять");
         await page.Button("Сведения о задаче «Черновик»").ClickAsync();
         await page.Checkbox("Изменить этот и следующие экземпляры").CheckAsync();
-        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-02-02");
+        await FillDateAsync("2028-02-02");
         await Expect(page.Checkbox("Среда")).ToBeCheckedAsync();
         await Expect(page.Checkbox("Вторник")).Not.ToBeCheckedAsync();
     }
@@ -185,7 +185,7 @@ public sealed class TaskBoardTests
         {
             await page.Button("Новая задача").ClickAsync();
             await page.GetByLabel("Название задачи").FillAsync(title);
-            await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-01-31");
+            await FillDateAsync("2028-01-31");
             await page.Locator(".task-extra summary").First.ClickAsync();
             await page.Button(preset).ClickAsync();
             await Expect(page.Button(preset)).ToHaveAttributeAsync("aria-pressed", "true");
@@ -241,10 +241,17 @@ public sealed class TaskBoardTests
         var date = page.GetByLabel("Дата", new() { Exact = true });
         var time = page.GetByLabel("Время", new() { Exact = true });
         await date.ClickAsync(new() { Position = new() { X = 8, Y = 8 } });
-        await date.FillAsync("2028-01-31");
+        await FillDateAsync("2028-01-31");
         await time.ClickAsync(new() { Position = new() { X = 8, Y = 8 } });
         var calls = await page.EvaluateAsync<string[]>("() => window.pickerCalls");
-        CollectionAssert.AreEqual(new[] { "date", "time" }, calls);
+        var supported = await page.EvaluateAsync<string[]>("""
+            () => ['date', 'time'].filter(type => {
+                const input = document.createElement('input');
+                input.type = type;
+                return input.type === type;
+            })
+            """);
+        CollectionAssert.AreEqual(supported, calls);
     }
 
     [TestMethod]
@@ -300,7 +307,7 @@ public sealed class TaskBoardTests
         {
             await page.Button("Новая задача").ClickAsync();
             await page.GetByLabel("Название задачи").FillAsync(title);
-            await page.GetByLabel("Дата", new() { Exact = true }).FillAsync(date);
+            await FillDateAsync(date);
             await page.Button("Сохранить задачу").ClickAsync();
         }
         await page.Navigation("Обзоры").Button("В планах", exact: false).ClickAsync();
@@ -373,7 +380,7 @@ public sealed class TaskBoardTests
         await AddListAsync("Повторения");
         await page.Button("Новая задача").ClickAsync();
         await page.GetByLabel("Название задачи").FillAsync("Полить растения");
-        await page.GetByLabel("Дата", new() { Exact = true }).FillAsync("2028-01-31");
+        await FillDateAsync("2028-01-31");
         await page.Locator(".task-extra summary").ClickAsync();
         await page.GetByLabel("Повторение", new() { Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "По неделям" });
         await page.Checkbox("Понедельник").CheckAsync();
@@ -417,6 +424,14 @@ public sealed class TaskBoardTests
         await Expect(task).ToContainTextAsync("Полить растения в кабинете");
         await revised.ClickAsync();
         await Expect(task).ToHaveCountAsync(0);
+    }
+
+    private async Task FillDateAsync(string value)
+    {
+        var date = page.GetByLabel("Дата", new() { Exact = true });
+        await date.FillAsync(value);
+        // Text fallbacks commit their value when focus leaves the field.
+        await date.BlurAsync();
     }
 
     private async Task AddListAsync(string name)

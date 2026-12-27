@@ -83,7 +83,14 @@
     {
         if (monitor is not null)
         {
-            await monitor.InvokeVoidAsync("check");
+            try
+            {
+                await monitor.InvokeVoidAsync("check");
+            }
+            catch (JSException)
+            {
+                state = "update-failed";
+            }
         }
     }
 
@@ -92,7 +99,14 @@
         Sync.Changed -= OnSyncChanged;
         if (monitor is not null)
         {
-            await monitor.InvokeVoidAsync("close");
+            try
+            {
+                await monitor.InvokeVoidAsync("close");
+            }
+            catch (JSException)
+            {
+                // Continue releasing references if the JS monitor is unavailable.
+            }
             await monitor.DisposeAsync();
         }
 

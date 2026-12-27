@@ -521,6 +521,10 @@ public sealed partial class TaskBoard
             draft.UpdateDateDays();
     }
     private void SetTime(TimeOnly time) { if (taskDraft is { Date: not null } draft) { draft.Time = time; timePickerOpen = false; } }
+    private static TimeOnly? ParseTime(object? value) =>
+        TimeOnly.TryParseExact(value as string, ["HH:mm", "HH:mm:ss"], CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var time) ? time : null;
+
     private void ClearTime() { if (taskDraft is { } draft) { draft.Time = null; timePickerOpen = false; } }
 
     private void ResumeTaskEditor() { taskEditorHidden = false; focusTarget = "task"; }
